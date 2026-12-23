@@ -12,7 +12,7 @@
 | 操作系统 | Linux（Ubuntu 22.04+/Debian 12+/Rocky 9+/Alpine 3.22 等） |
 | 架构 | amd64 或 arm64 |
 | CPU / 内存 | 1 核 1 GB 可运行；建议 2 核 2 GB 以上（并发执行与 RDP 转发） |
-| 磁盘 | 程序约 35 MB；数据主要为 SQLite 数据库、操作记录与模板文件，建议预留 10 GB 以上 |
+| 磁盘 | 程序约 35 MB；数据主要为 SQLite 数据库、操作记录（RDP 录像单会话最多 512 MiB）与模板文件，建议预留 10 GB 以上 |
 | 时区 | 建议系统时区为 `Asia/Shanghai`；容器镜像已内置 `TZ=Asia/Shanghai` 与 Go 时区数据 |
 | 浏览器 | 新版 Chrome / Edge / Firefox / Safari（RDP 需要 WebAssembly） |
 
@@ -47,6 +47,7 @@
 | --- | --- | --- |
 | `OPS_ADDR` | `:8080` | HTTP 监听地址 |
 | `OPS_DB` | `data/ops.db`（容器内 `/app/data/ops.db`） | SQLite 数据库文件路径；首次启动自动创建目录与数据库 |
+| `OPS_PLUGIN_DIR` | `OPS_DB` 同目录下 `plugins/`（容器内 `/app/data/plugins`） | 插件包解压与本地脚本目录；随数据目录一起备份 |
 | `OPS_JWT_SECRET` | 开发用默认值 | JWT 签名密钥，**生产必须修改为足够长的随机字符串**；修改后所有已登录会话失效 |
 | `OPS_SECRET_KEY` | 开发用默认值 | 主机密码 / 私钥加密密钥（SHA-256 派生 AES-256）；**生产必须修改**；修改后既有凭据无法解密 |
 | `OPS_ADMIN_PASSWORD` | `admin123` | 仅当 `users` 表为空（首次初始化）时用于创建默认管理员 `admin`；后续修改该变量不会改变已有密码 |
@@ -319,8 +320,8 @@ Caddy 默认支持 WebSocket 与 HTTPS 自动证书，可按需通过 `transport
 
 ### 8.1 数据位置
 
-- 二进制部署：`OPS_DB`（默认 `data/ops.db`）及同目录 `ops.db-wal`、`ops.db-shm`
-- 容器部署：数据卷 `/app/data`（含 `ops.db`、`-wal`、`-shm`）
+- 二进制部署：`OPS_DB`（默认 `data/ops.db`）及同目录 `ops.db-wal`、`ops.db-shm`；插件文件目录 `plugins/`（`OPS_PLUGIN_DIR`，默认与数据库同目录）
+- 容器部署：数据卷 `/app/data`（含 `ops.db`、`-wal`、`-shm` 及 `plugins/`）
 - 数据库采用 WAL 模式，运行中直接拷贝单个 `.db` 文件可能不一致
 
 ### 8.2 备份
@@ -341,7 +342,7 @@ docker run --rm -v opsdeck-data:/data -v "$PWD":/backup alpine:3.22 \
 
 如未安装 sqlite3，也可在停止服务后同时拷贝 `ops.db`、`ops.db-wal`、`ops.db-shm` 三个文件。
 
-备份内容包含主机凭据密文、审计与操作记录，请按敏感数据妥善保管；恢复时需使用与备份时相同的 `OPS_SECRET_KEY` 才能解密主机凭据。
+备份内容包含主机凭据密文、审计与操作记录，请按敏感数据妥善保管；恢复时需使用与备份时相同的 `OPS_SECRET_KEY` 才能解密主机凭据。如使用插件，请同时备份 `OPS_PLUGIN_DIR`（插件文件及其清单），数据库中的 `plugins` / `plugin_runs` 表会记录插件元数据与运行历史。
 
 ### 8.3 恢复
 
@@ -369,7 +370,7 @@ sudo systemctl start opsdeck
 - 容器已内置 `HEALTHCHECK`；Kubernetes / 负载均衡可直接探测该接口；
 - 二进制部署日志输出到 stdout/stderr，由 systemd journal 收集；
 - 主机在线状态：后台每 30 秒 TCP 探测一次（SSH 主机命中跳板路由时经跳板探测，RDP 主机直接探测 3389）；
-- 应用内「审计日志」记录关键写操作；「操作记录」记录 Web 终端会话；
+- 应用内「审计日志」记录关键写操作；「操作记录」记录 Web 终端与 RDP 远程桌面会话（RDP 含画面录像）；
 - 注意：请确保日志与备份目录权限受控，不要在公开渠道泄露数据库备份。
 
 ## 11. RDP 远程桌面部署注意事项
@@ -417,6 +418,7 @@ sudo systemctl start opsdeck
 - [ ] 审计日志与操作记录按合规要求设置保存期限（系统设置 → 操作记录保存时间 / 会话无操作超时）
 - [ ] 目标 Windows 主机使用强密码，开启 NLA，限制 RDP 来源为平台服务器地址
 - [ ] 仅单实例运行，避免多个进程同时使用同一 SQLite 数据库
+- [ ] 仅安装可信插件：`local` 类型插件会在平台服务器执行插件包内脚本，`remote` 类型插件会在目标主机执行管理员定义的命令；插件文件目录 `OPS_PLUGIN_DIR` 权限应与数据库一致严格限制
 
 ## 14. 部署验证清单
 

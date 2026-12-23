@@ -87,9 +87,31 @@ func CleanupOperationRecords(db *gorm.DB, retentionDays int) (int64, error) {
 		return 0, nil
 	}
 	cutoff := timeNow().AddDate(0, 0, -retentionDays)
-	res := db.Where("status <> ? AND COALESCE(ended_at, started_at) < ?", "running", cutoff).Delete(&model.TerminalSession{})
-	if res.Error != nil {
-		return 0, res.Error
+	var ids []uint
+	if err := db.Model(&model.TerminalSession{}).
+		Where("status <> ? AND COALESCE(ended_at, started_at) < ?", "running", cutoff).
+		Pluck("id", &ids).Error; err != nil {
+		return 0, err
 	}
-	return res.RowsAffected, nil
+	if len(ids) == 0 {
+		return 0, nil
+	}
+	var removed int64
+	err := db.Transaction(func(tx *gorm.DB) error {
+		if tx.Migrator().HasTable(&model.RdpVideoChunk{}) {
+			if err := tx.Where("session_id IN ?", ids).Delete(&model.RdpVideoChunk{}).Error; err != nil {
+				return err
+			}
+		}
+		res := tx.Where("id IN ?", ids).Delete(&model.TerminalSession{})
+		if res.Error != nil {
+			return res.Error
+		}
+		removed = res.RowsAffected
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	return removed, nil
 }

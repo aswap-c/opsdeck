@@ -261,6 +261,10 @@ func (d *HostDialer) dial(host *model.Host, timeout time.Duration, visited map[u
 	if host == nil {
 		return nil, errors.New("主机不存在")
 	}
+	// 主机绑定资产账号时，以账号中的登录用户、认证方式与凭据建立连接。
+	if err := ResolveHostCredentials(d.db, host); err != nil {
+		return nil, err
+	}
 	if host.ID > 0 {
 		if visited[host.ID] {
 			return nil, errors.New("跳板路由存在循环引用")

@@ -17,6 +17,7 @@ import (
 	"github.com/gorilla/websocket"
 
 	"opsplatform/internal/model"
+	"opsplatform/internal/service"
 )
 
 // RDCleanPath（IronRDP WebSocket 代理协议）版本号，3389 + 1。
@@ -283,15 +284,24 @@ func (h *handler) rdpProxy(c *gin.Context) {
 		fail(c, http.StatusBadRequest, "该主机未配置为 RDP 远程桌面协议")
 		return
 	}
+	if err := service.ResolveHostCredentials(h.db, &host); err != nil {
+		fail(c, http.StatusBadRequest, err.Error())
+		return
+	}
 	port := host.Port
 	if port <= 0 {
 		port = 3389
 	}
 	serverAddr := net.JoinHostPort(host.IP, strconv.Itoa(port))
+	sessionRef := sanitizeSessionRef(c.Query("session_ref"))
 
 	ws, err := wsUpgrader.Upgrade(c.Writer, c.Request, nil)
 	if err != nil {
 		return
+	}
+	if sessionRef != "" {
+		// WebSocket 连接结束时兜底结束对应操作记录（浏览器崩溃、网络中断等未主动结束时）。
+		defer finalizeRdpSessionByRef(h.db, sessionRef)
 	}
 
 	var writeMu sync.Mutex

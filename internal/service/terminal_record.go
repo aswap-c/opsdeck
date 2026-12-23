@@ -262,6 +262,12 @@ func CloseStaleTerminalSessions(db *gorm.DB) (int64, error) {
 				}
 			}
 		}
+		if s.Protocol == model.ProtocolRDP && db.Migrator().HasTable(&model.RdpVideoChunk{}) {
+			var last model.RdpVideoChunk
+			if err := db.Select("created_at").Where("session_id = ?", s.ID).Order("created_at desc").First(&last).Error; err == nil && last.CreatedAt.After(endedAt) {
+				endedAt = last.CreatedAt
+			}
+		}
 		if endedAt.After(now) {
 			endedAt = now
 		}

@@ -48,11 +48,11 @@ func newRDPTestEnv(t *testing.T) *rdpTestEnv {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&model.User{}, &model.Host{}, &model.HostGroup{}, &model.JumpRoute{}, &model.AuditLog{}, &model.SystemSetting{}, &model.TerminalSession{}); err != nil {
+	if err := db.AutoMigrate(&model.User{}, &model.AssetAccount{}, &model.Host{}, &model.HostGroup{}, &model.JumpRoute{}, &model.Execution{}, &model.CronTask{}, &model.DeployTemplate{}, &model.DeployTemplateFile{}, &model.DeployRun{}, &model.AuditLog{}, &model.SystemSetting{}, &model.TerminalSession{}, &model.RdpVideoChunk{}, &model.Plugin{}, &model.PluginRun{}); err != nil {
 		t.Fatal(err)
 	}
 	sum := sha256.Sum256([]byte("rdp-test-secret"))
-	cfg := &config.Config{JWTSecret: "rdp-test-jwt", SecretKey: sum[:]}
+	cfg := &config.Config{JWTSecret: "rdp-test-jwt", SecretKey: sum[:], PluginDir: t.TempDir()}
 	router := NewRouter(cfg, db, nil, nil, nil)
 	srv := httptest.NewServer(router)
 	t.Cleanup(srv.Close)
@@ -386,7 +386,7 @@ func TestHostProtocolAndRDPCredentialsAPI(t *testing.T) {
 		t.Fatalf("anonymous rdp-credentials should be 401, got %d", status)
 	}
 
-	// host-check / test 对 RDP 主机仅做 TCP 端口探测
+	// host-check / test 对 RDP 主机验证账号密码：缺少密码直接报错，开放端口也不再直接算成功
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -412,27 +412,35 @@ func TestHostProtocolAndRDPCredentialsAPI(t *testing.T) {
 	status, out = env.do(t, http.MethodPost, "/api/host-check", env.token, map[string]any{
 		"ip": "127.0.0.1", "port": openPort, "username": "Administrator", "protocol": "rdp",
 	})
-	if status != http.StatusOK || out["ok"] != true {
-		t.Fatalf("RDP host-check open port unexpected: status=%d out=%v", status, out)
+	if status != http.StatusBadRequest {
+		t.Fatalf("RDP host-check without password should be 400, got status=%d out=%v", status, out)
 	}
 	status, out = env.do(t, http.MethodPost, "/api/host-check", env.token, map[string]any{
-		"ip": "127.0.0.1", "port": closedPort, "username": "Administrator", "protocol": "rdp",
+		"ip": "127.0.0.1", "port": openPort, "username": "Administrator", "protocol": "rdp", "password": "wrong-pass",
+	})
+	if status != http.StatusOK || out["ok"] != false {
+		t.Fatalf("RDP host-check on non-RDP open port should fail, got status=%d out=%v", status, out)
+	}
+	status, out = env.do(t, http.MethodPost, "/api/host-check", env.token, map[string]any{
+		"ip": "127.0.0.1", "port": closedPort, "username": "Administrator", "protocol": "rdp", "password": "wrong-pass",
 	})
 	if status != http.StatusOK || out["ok"] != false {
 		t.Fatalf("RDP host-check closed port unexpected: status=%d out=%v", status, out)
 	}
 
-	// 把主机指向可连通端口后 /test 成功并置为在线；指向关闭端口时失败并置为离线。
-	env.db.Model(&model.Host{}).Where("id = ?", hostID).Updates(map[string]any{"ip": "127.0.0.1", "port": openPort})
-	status, out = env.do(t, http.MethodPost, "/api/hosts/"+strconvUint(hostID)+"/test", env.token, nil)
-	if status != http.StatusOK || out["ok"] != true {
-		t.Fatalf("RDP testHost open port unexpected: status=%d out=%v", status, out)
+	// 编辑已有主机且密码留空时复用已保存凭据（这里指向关闭端口，验证会发起 RDP 测试并失败）
+	status, out = env.do(t, http.MethodPost, "/api/host-check", env.token, map[string]any{
+		"ip": "127.0.0.1", "port": closedPort, "username": "Administrator", "protocol": "rdp", "host_id": hostID,
+	})
+	if status != http.StatusOK || out["ok"] != false {
+		t.Fatalf("RDP host-check existing host closed port unexpected: status=%d out=%v", status, out)
 	}
-	env.db.First(&stored, hostID)
-	if stored.Status != model.HostOnline {
-		t.Fatalf("host status after successful RDP test = %q, want online", stored.Status)
+	if msg, _ := out["message"].(string); !strings.Contains(msg, "端口") && !strings.Contains(msg, "证书") && !strings.Contains(msg, "协商") {
+		t.Fatalf("RDP host-check should attempt real connection, got message=%q", msg)
 	}
-	env.db.Model(&model.Host{}).Where("id = ?", hostID).Update("port", closedPort)
+
+	// 已保存主机测试：连接失败时置为离线
+	env.db.Model(&model.Host{}).Where("id = ?", hostID).Updates(map[string]any{"ip": "127.0.0.1", "port": closedPort})
 	status, out = env.do(t, http.MethodPost, "/api/hosts/"+strconvUint(hostID)+"/test", env.token, nil)
 	if status != http.StatusOK || out["ok"] != false {
 		t.Fatalf("RDP testHost closed port unexpected: status=%d out=%v", status, out)

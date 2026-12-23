@@ -58,6 +58,10 @@ func (h *handler) terminal(c *gin.Context) {
 		fail(c, http.StatusNotFound, "主机不存在")
 		return
 	}
+	if err := h.dialer.ResolveCredentials(&host); err != nil {
+		fail(c, http.StatusBadRequest, err.Error())
+		return
+	}
 
 	ws, err := wsUpgrader.Upgrade(c.Writer, c.Request, nil)
 	if err != nil {

@@ -67,6 +67,8 @@
     server: svg('<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6"/>'),
     terminal: svg('<rect x="2.5" y="4" width="19" height="16" rx="2"/><path d="m7 9 3 3-3 3M13 15h4"/>'),
     desktop: svg('<rect x="2.5" y="4" width="19" height="12.5" rx="2"/><path d="M8 20.5h8M12 16.5v4"/><path d="M7.5 8.5h9"/>'),
+    puzzle: svg('<path d="M19.4 13.1a2.2 2.2 0 0 0 1.6-2.1 2.2 2.2 0 0 0-2.2-2.2h-1.4V7a2 2 0 0 0-2-2h-1.8v1.4a2.2 2.2 0 1 1-4.4 0V5H7.4a2 2 0 0 0-2 2v1.8h1.4a2.2 2.2 0 1 1 0 4.4H5.4v1.8a2 2 0 0 0 2 2h1.8v1.4a2.2 2.2 0 1 0 4.4 0V17h1.8a2 2 0 0 0 2-2v-1.9z"/>'),
+    power: svg('<path d="M12 3v9"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/>'),
     play: svg('<path d="M7 4.5v15l12-7.5z"/>'),
     clock: svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 2"/>'),
     list: svg('<path d="M8 6h13M8 12h13M8 18h13"/><path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>'),
@@ -78,6 +80,7 @@
     refresh: svg('<path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/>'),
     logout: svg('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>'),
     lock: svg('<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>'),
+    key: svg('<circle cx="8" cy="15" r="4"/><path d="m11 12 8-8"/><path d="m15 8 2.5 2.5"/><path d="m18 5 2 2"/>'),
     x: svg('<path d="M6 6l12 12M18 6 6 18"/>'),
     check: svg('<circle cx="12" cy="12" r="9"/><path d="m8.2 12.4 2.6 2.6 5-5.4"/>'),
     alert: svg('<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5h.01"/>'),
@@ -145,10 +148,12 @@
     const icon = type === 'error' ? I.alert : type === 'warning' ? I.alert : type === 'info' ? I.info : I.check;
     el.innerHTML = '<span class="toast-icon">' + icon + '</span><span>' + esc(message) + '</span>';
     wrap.appendChild(el);
+    const textLen = String(message || '').length;
+    const ttl = type === 'error' ? Math.max(4500, Math.min(15000, textLen * 80)) : (type === 'warning' ? 6000 : 2800);
     setTimeout(function () {
       el.classList.add('out');
       setTimeout(function () { el.remove(); }, 220);
-    }, type === 'error' ? 4500 : 2800);
+    }, ttl);
   }
 
   function openModal(opts) {
@@ -222,17 +227,14 @@
     if (okBtn) okBtn.addEventListener('click', submit);
 
     wrap.addEventListener('keydown', function (e) {
-      if (e.key !== 'Enter') return;
-      const t = e.target;
-      if (t && t.tagName === 'TEXTAREA') {
-        if (e.metaKey || e.ctrlKey) { e.preventDefault(); submit(); }
-        return;
-      }
-      if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT')) {
+      // 忽略输入法候选确认产生的回车；普通回车不再提交弹窗，避免编辑中途误触校验提示。
+      if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
+      if (e.metaKey || e.ctrlKey) {
         e.preventDefault();
         submit();
       }
     });
+    wrap.addEventListener('submit', function (e) { e.preventDefault(); });
 
     setTimeout(function () {
       const first = wrap.querySelector('.modal-body input:not([disabled]):not([type=checkbox]), .modal-body select, .modal-body textarea');
@@ -396,6 +398,7 @@
     { label: '总览', items: [{ key: 'dashboard', label: '工作台', icon: 'dashboard' }] },
     { label: '资源', items: [
       { key: 'hosts', label: '主机资产', icon: 'server' },
+      { key: 'accounts', label: '资产账号', icon: 'key' },
       { key: 'jumproutes', label: '跳板路由', icon: 'route' },
       { key: 'terminal', label: 'Web 终端', icon: 'terminal', writeOnly: true },
       { key: 'rdp', label: 'RDP 桌面', icon: 'desktop', writeOnly: true }
@@ -404,6 +407,9 @@
       { key: 'deploy', label: '一键部署', icon: 'rocket' },
       { key: 'exec', label: '批量执行', icon: 'play' },
       { key: 'cron', label: '定时任务', icon: 'clock' }
+    ] },
+    { label: '扩展', items: [
+      { key: 'plugins', label: '插件中心', icon: 'puzzle' }
     ] },
     { label: '系统', items: [
       { key: 'records', label: '操作记录', icon: 'history' },
@@ -759,7 +765,7 @@
   /* ============================== 页面：主机资产 ============================== */
 
   const hostFilter = { search: '', group: '' };
-  let hostCache = { hosts: [], groups: [] };
+  let hostCache = { hosts: [], groups: [], accounts: [] };
   const collapsedGroups = new Set();
 
   // 将 /api/groups 的扁平列表整理为按父子顺序展开的列表（含 depth 与 children）
@@ -817,8 +823,8 @@
         (h.jump_host_name ? '<div class="cell-sub"' + (h.jump_route_name ? ' title="路由：' + esc(h.jump_route_name) + '"' : '') + '>跳板：' + esc(h.jump_host_name) + '</div>' : '') +
         (h.remark ? '<div class="cell-sub">' + esc(h.remark) + '</div>' : '') + '</td>' +
       '<td><span class="mono">' + esc(h.ip) + ':' + port + '</span></td>' +
-      '<td>' + esc(h.username) + '</td>' +
-      '<td>' + (isRdp ? '<span class="tag tag-plain">RDP 密码</span>' : '<span class="tag tag-plain">' + (h.auth_type === 'key' ? '私钥' : '密码') + '</span>') + '</td>' +
+      '<td>' + esc(h.username) + (h.account_name ? '<div class="cell-sub">账号：' + esc(h.account_name) + '</div>' : '') + '</td>' +
+      '<td>' + (isRdp ? '<span class="tag tag-plain">RDP 密码</span>' : '<span class="tag tag-plain">' + (h.auth_type === 'key' ? '私钥' : '密码') + '</span>') + (h.account_name ? ' <span class="tag tag-indigo">复用账号</span>' : '') + '</td>' +
       '<td>' + (tags.length ? tags.map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join(' ') : '<span class="muted">—</span>') + '</td>' +
       '<td>' + hostPill(h.status) + '</td>' +
       '<td class="right nowrap"><div class="row-actions">' +
@@ -833,13 +839,15 @@
   }
 
   async function renderHosts(root) {
-    const [hostsRes, groupsRes] = await Promise.all([
+    const [hostsRes, groupsRes, accountsRes] = await Promise.all([
       api('/hosts'),
-      api('/groups')
+      api('/groups'),
+      api('/accounts')
     ]);
     const allHosts = hostsRes.items || [];
     const groups = groupsRes.items || [];
-    hostCache = { hosts: allHosts, groups: groups };
+    const accounts = accountsRes.items || [];
+    hostCache = { hosts: allHosts, groups: groups, accounts: accounts };
     const searchKw = hostFilter.search.trim().toLowerCase();
     const hosts = searchKw ? allHosts.filter(function (h) {
       return [h.name, h.ip, h.group_name, h.tags, h.os].some(function (v) {
@@ -1093,7 +1101,7 @@
           btn.innerHTML = '<span class="spinner sm"></span>测试中';
           try {
             const res = await api('/hosts/' + id + '/test', { method: 'POST' });
-            if (res.ok) toast('连接成功 · 耗时 ' + res.latency_ms + ' ms');
+            if (res.ok) toast((res.message || '连接成功') + ' · 耗时 ' + res.latency_ms + ' ms');
             else toast(res.message || '连接失败', 'error');
           } catch (err) { toast(err.message, 'error'); }
           btn.disabled = false;
@@ -1212,6 +1220,15 @@
     const authType = proto === 'rdp' ? 'password' : (host ? host.auth_type : 'password');
     const defaultPort = proto === 'rdp' ? 3389 : 22;
     const initialGroup = host ? (host.group_name || '默认分组') : (presetGroup || '默认分组');
+    const accounts = hostCache.accounts || [];
+    const selectedAccountId = host && host.account_id ? Number(host.account_id) : 0;
+    function chosenAccount() {
+      const sel = $('#host-account-select');
+      if (!sel) return null;
+      const id = Number(sel.value) || 0;
+      if (!id) return null;
+      return accounts.find(function (a) { return Number(a.id) === id; }) || null;
+    }
     const flatGroups = flattenGroups(hostCache.groups || []);
     const groupEntries = [{ name: '默认分组', label: '默认分组' }];
     const seenGroups = new Set(['默认分组']);
@@ -1229,19 +1246,26 @@
         '<div class="field"><label class="required">主机名称</label><input class="input" name="name" value="' + esc(host ? host.name : '') + '" placeholder="例如 web-01"></div>' +
         '<div class="field"><label class="required">IP 地址</label><input class="input" name="ip" value="' + esc(host ? host.ip : '') + '" placeholder="10.0.0.12"></div>' +
         '<div class="field"><label id="host-port-label">' + (proto === 'rdp' ? 'RDP 端口' : 'SSH 端口') + '</label><input class="input" name="port" type="number" min="1" max="65535" value="' + (host ? (host.port || defaultPort) : defaultPort) + '"></div>' +
-        '<div class="field"><label class="required">登录用户</label><input class="input" name="username" value="' + esc(host ? host.username : 'root') + '" placeholder="' + (proto === 'rdp' ? 'Administrator' : 'root') + '"></div>' +
+        '<div class="field" id="host-username-field"><label class="required">登录用户</label><input class="input" name="username" value="' + esc(host ? host.username : 'root') + '" placeholder="' + (proto === 'rdp' ? 'Administrator' : 'root') + '"></div>' +
+        '<div class="field full"><label>资产账号（可复用）</label><select class="input" name="account_id" id="host-account-select">' +
+          '<option value="0">不使用，手动填写登录用户与凭据</option>' +
+          accounts.map(function (a) {
+            return '<option value="' + a.id + '" data-auth="' + esc(a.auth_type) + '"' + (selectedAccountId === Number(a.id) ? ' selected' : '') + '>' +
+              esc(a.name) + '（' + esc(a.username) + ' · ' + (a.auth_type === 'key' ? 'SSH 私钥' : '密码') + '）</option>';
+          }).join('') +
+        '</select><div class="hint" id="host-account-hint">选择已有资产账号后，主机登录用户与凭据由账号统一提供，可被多台主机复用；也可先到「资产账号」页面新增。</div></div>' +
         '<div class="field"><label>分组</label><select class="input" id="host-group-select">' + groupOptions + '</select><input class="input" id="host-group-new" maxlength="64" placeholder="输入新分组名称，例如 web-prod" style="display:none;margin-top:6px"></div>' +
         '<div class="field"><label>操作系统</label><input class="input" name="os" value="' + esc(host ? host.os : '') + '" placeholder="' + (proto === 'rdp' ? '例如 Windows Server 2022' : '例如 Ubuntu 22.04') + '"></div>' +
         '<div class="field"><label>连接协议</label><select class="input" name="protocol" id="host-protocol-select">' +
           '<option value="ssh"' + (proto !== 'rdp' ? ' selected' : '') + '>SSH（Linux / Unix 终端）</option>' +
           '<option value="rdp"' + (proto === 'rdp' ? ' selected' : '') + '>RDP（Windows 远程桌面）</option>' +
         '</select></div>' +
-        '<div class="field"><label>认证方式</label><select class="input" name="auth_type">' +
+        '<div class="field" id="host-auth-field"><label>认证方式</label><select class="input" name="auth_type">' +
           '<option value="password"' + (authType !== 'key' ? ' selected' : '') + '>密码认证</option>' +
           '<option value="key"' + (authType === 'key' ? ' selected' : '') + (proto === 'rdp' ? ' disabled' : '') + '>SSH 私钥</option>' +
         '</select></div>' +
         '<div class="field full"><label>标签</label><input class="input" name="tags" value="' + esc(host ? host.tags : '') + '" placeholder="逗号分隔，如 web,prod"></div>' +
-        '<div class="field full" id="cred-password"><label id="host-password-label"' + (isEdit ? '' : ' class="required"') + '>' + (proto === 'rdp' ? 'Windows 登录密码' : '登录密码') + '</label><input class="input" type="password" name="password" autocomplete="new-password" placeholder="' + (isEdit ? '留空表示保持原密码不变' : (proto === 'rdp' ? '请输入 Windows 登录密码' : '请输入登录密码')) + '"><div class="hint" id="rdp-cred-hint"' + (proto === 'rdp' ? '' : ' style="display:none"') + '>RDP 密码用于浏览器远程桌面登录，使用 AES-GCM 加密保存，页面不会回显明文。</div></div>' +
+        '<div class="field full" id="cred-password"><label id="host-password-label"' + (isEdit ? '' : ' class="required"') + '>' + (proto === 'rdp' ? 'Windows 登录密码' : '登录密码') + '</label><input class="input" type="password" name="password" autocomplete="new-password" placeholder="' + (isEdit ? '留空表示保持原密码不变' : (proto === 'rdp' ? '请输入 Windows 登录密码' : '请输入登录密码')) + '"><div class="hint" id="rdp-cred-hint"' + (proto === 'rdp' ? '' : ' style="display:none"') + '>RDP 密码用于浏览器远程桌面登录与测试连接认证，使用 AES-GCM 加密保存，页面不会回显明文。</div></div>' +
         '<div class="field full" id="cred-key" style="display:none"><label' + (isEdit ? '' : ' class="required"') + '>SSH 私钥</label><textarea class="input mono" name="private_key" rows="5" placeholder="' + (isEdit ? '留空表示保持原私钥不变' : '-----BEGIN OPENSSH PRIVATE KEY-----\n...') + '"></textarea><div class="hint">密码与私钥会使用 AES-GCM 加密后保存，页面不会回显明文。暂不支持带口令的私钥。</div></div>' +
         '<div class="field full"><label>备注</label><input class="input" name="remark" value="' + esc(host ? host.remark : '') + '" placeholder="可选"></div>' +
       '</form>';
@@ -1251,24 +1275,26 @@
       body: body,
       okText: isEdit ? '保存修改' : '创建主机',
       wide: true,
-      footExtra: '<button type="button" class="btn ghost" id="host-test-btn">' + I.activity + '测试连接</button><span class="conn-result" id="host-conn-result"></span>',
+      footExtra: '<button type="button" class="btn ghost" id="host-test-btn">' + I.activity + '测试连接</button>',
       onOk: async function () {
         const form = $('#host-form');
         const fd = new FormData(form);
         const protocol = String(fd.get('protocol') || 'ssh');
+        const acc = chosenAccount();
         const payload = {
           name: String(fd.get('name') || '').trim(),
           ip: String(fd.get('ip') || '').trim(),
           port: Number(fd.get('port')) || (protocol === 'rdp' ? 3389 : 22),
-          username: String(fd.get('username') || '').trim(),
+          username: acc ? acc.username : String(fd.get('username') || '').trim(),
           protocol: protocol,
-          auth_type: protocol === 'rdp' ? 'password' : String(fd.get('auth_type') || 'password'),
+          auth_type: protocol === 'rdp' ? 'password' : (acc ? acc.auth_type : String(fd.get('auth_type') || 'password')),
+          account_id: acc ? Number(acc.id) : 0,
           group_name: currentGroupName(),
           tags: String(fd.get('tags') || '').trim(),
           os: String(fd.get('os') || '').trim(),
           remark: String(fd.get('remark') || '').trim(),
-          password: String(fd.get('password') || ''),
-          private_key: String(fd.get('private_key') || '')
+          password: acc ? '' : String(fd.get('password') || ''),
+          private_key: acc ? '' : String(fd.get('private_key') || '')
         };
         if (!payload.name || !payload.ip || !payload.username) {
           toast('请填写主机名称、IP 地址和登录用户', 'error');
@@ -1282,9 +1308,12 @@
           toast('请输入新分组名称', 'error');
           return false;
         }
-        if (!isEdit) {
-          if (payload.auth_type === 'password' && !payload.password) { toast('请填写登录密码', 'error'); return false; }
-          if (payload.auth_type === 'key' && !payload.private_key.trim()) { toast('请填写 SSH 私钥', 'error'); return false; }
+        if (!acc) {
+          const hadAccount = !!(host && host.account_id);
+          const needPassword = !isEdit || hadAccount || (host && host.auth_type !== 'password');
+          const needKey = !isEdit || hadAccount || (host && host.auth_type !== 'key');
+          if (payload.auth_type === 'password' && !payload.password && needPassword) { toast('请填写登录密码', 'error'); return false; }
+          if (payload.auth_type === 'key' && !payload.private_key.trim() && needKey) { toast('请填写 SSH 私钥', 'error'); return false; }
         }
         if (isEdit) await api('/hosts/' + host.id, { method: 'PUT', body: payload });
         else await api('/hosts', { method: 'POST', body: payload });
@@ -1298,16 +1327,58 @@
     const protocolSelect = form.querySelector('[name=protocol]');
     const portInput = form.querySelector('[name=port]');
     const pwdInput = form.querySelector('[name=password]');
+    const accountSelect = $('#host-account-select');
+    const usernameInput = form.querySelector('[name=username]');
+    const accountHint = $('#host-account-hint');
+    const defaultAccountHint = accountHint ? accountHint.textContent : '';
     function syncCred() {
+      const acc = chosenAccount();
+      if (acc) {
+        $('#cred-password').style.display = 'none';
+        $('#cred-key').style.display = 'none';
+        return;
+      }
       const isKey = authSelect.value === 'key';
       $('#cred-password').style.display = isKey ? 'none' : '';
       $('#cred-key').style.display = isKey ? '' : 'none';
     }
+    function syncAccount() {
+      const acc = chosenAccount();
+      const isRdp = protocolSelect.value === 'rdp';
+      const userField = $('#host-username-field');
+      const authField = $('#host-auth-field');
+      if (acc) {
+        if (usernameInput) { usernameInput.value = acc.username; usernameInput.readOnly = true; }
+        authSelect.value = acc.auth_type;
+        authSelect.disabled = true;
+        if (userField) userField.style.display = 'none';
+        if (authField) authField.style.display = 'none';
+        if (accountHint) {
+          accountHint.textContent = '当前使用账号「' + acc.name + '」：由账号提供登录用户 ' + acc.username + ' 与' + (acc.auth_type === 'key' ? ' SSH 私钥' : '密码') + '认证，无需填写登录用户和密码' +
+            (acc.host_count ? '；已被 ' + acc.host_count + ' 台主机引用' : '') + '。修改账号会同步影响所有引用主机。';
+        }
+      } else {
+        if (usernameInput) usernameInput.readOnly = false;
+        authSelect.disabled = false;
+        if (userField) userField.style.display = '';
+        if (authField) authField.style.display = '';
+        if (isRdp) authSelect.value = 'password';
+        if (accountHint) accountHint.textContent = defaultAccountHint;
+      }
+      syncCred();
+    }
     function syncProtocol() {
       const isRdp = protocolSelect.value === 'rdp';
       const keyOpt = authSelect.querySelector('option[value=key]');
-      if (isRdp) authSelect.value = 'password';
       if (keyOpt) keyOpt.disabled = isRdp;
+      if (accountSelect) {
+        Array.prototype.forEach.call(accountSelect.options, function (o) {
+          if (o.dataset && o.dataset.auth === 'key') o.disabled = isRdp;
+        });
+        const curOpt = accountSelect.options[accountSelect.selectedIndex];
+        if (isRdp && curOpt && curOpt.dataset && curOpt.dataset.auth === 'key') accountSelect.value = '0';
+      }
+      if (isRdp && !chosenAccount()) authSelect.value = 'password';
       const portLabel = $('#host-port-label');
       if (portLabel) portLabel.textContent = isRdp ? 'RDP 端口' : 'SSH 端口';
       if (portInput && (portInput.value === '' || portInput.value === '22' || portInput.value === '3389')) {
@@ -1318,13 +1389,13 @@
       if (pwdInput) pwdInput.placeholder = isRdp ? (isEdit ? '留空表示保持原密码不变' : '请输入 Windows 登录密码') : (isEdit ? '留空表示保持原密码不变' : '请输入登录密码');
       const hint = $('#rdp-cred-hint');
       if (hint) hint.style.display = isRdp ? '' : 'none';
-      const userInput = form.querySelector('[name=username]');
-      if (userInput) userInput.placeholder = isRdp ? 'Administrator' : 'root';
+      if (usernameInput) usernameInput.placeholder = isRdp ? 'Administrator' : 'root';
       const osInput = form.querySelector('[name=os]');
       if (osInput) osInput.placeholder = isRdp ? '例如 Windows Server 2022' : '例如 Ubuntu 22.04';
-      syncCred();
+      syncAccount();
     }
     authSelect.addEventListener('change', syncCred);
+    if (accountSelect) accountSelect.addEventListener('change', syncAccount);
     protocolSelect.addEventListener('change', syncProtocol);
     syncProtocol();
 
@@ -1344,49 +1415,190 @@
     });
 
     const testBtn = $('#host-test-btn');
-    const resultEl = $('#host-conn-result');
-    function setConnResult(ok, msg) {
-      if (!resultEl) return;
-      resultEl.className = 'conn-result' + (ok === null || ok === undefined ? '' : ok ? ' ok' : ' bad');
-      resultEl.textContent = msg || '';
-      resultEl.title = msg || '';
-    }
     if (testBtn) {
       testBtn.addEventListener('click', async function () {
         const fd = new FormData($('#host-form'));
         const protocol = String(fd.get('protocol') || 'ssh');
+        const acc = chosenAccount();
         const payload = {
           ip: String(fd.get('ip') || '').trim(),
           port: Number(fd.get('port')) || (protocol === 'rdp' ? 3389 : 22),
-          username: String(fd.get('username') || '').trim(),
+          username: acc ? acc.username : String(fd.get('username') || '').trim(),
           protocol: protocol,
-          auth_type: protocol === 'rdp' ? 'password' : String(fd.get('auth_type') || 'password'),
+          auth_type: protocol === 'rdp' ? 'password' : (acc ? acc.auth_type : String(fd.get('auth_type') || 'password')),
+          account_id: acc ? Number(acc.id) : 0,
           group_name: currentGroupName(),
-          password: String(fd.get('password') || ''),
-          private_key: String(fd.get('private_key') || '')
+          password: acc ? '' : String(fd.get('password') || ''),
+          private_key: acc ? '' : String(fd.get('private_key') || '')
         };
         if (isEdit) payload.host_id = host.id;
-        if (!payload.ip || !payload.username) { setConnResult(false, '请先填写 IP 地址和登录用户'); return; }
-        if (payload.port < 1 || payload.port > 65535) { setConnResult(false, '端口必须在 1-65535 之间'); return; }
-        if (!isEdit && protocol !== 'rdp') {
-          if (payload.auth_type === 'password' && !payload.password) { setConnResult(false, '请先填写登录密码'); return; }
-          if (payload.auth_type === 'key' && !payload.private_key.trim()) { setConnResult(false, '请先填写 SSH 私钥'); return; }
+        if (!payload.ip || !payload.username) { toast('请先填写 IP 地址和登录用户', 'error'); return; }
+        if (payload.port < 1 || payload.port > 65535) { toast('端口必须在 1-65535 之间', 'error'); return; }
+        if (protocol !== 'rdp' && !acc) {
+          const hadAccount = !!(host && host.account_id);
+          const needPassword = !isEdit || hadAccount || (host && host.auth_type !== 'password');
+          const needKey = !isEdit || hadAccount || (host && host.auth_type !== 'key');
+          if (payload.auth_type === 'password' && !payload.password && needPassword) { toast('请先填写登录密码', 'error'); return; }
+          if (payload.auth_type === 'key' && !payload.private_key.trim() && needKey) { toast('请先填写 SSH 私钥', 'error'); return; }
         }
         const original = testBtn.innerHTML;
         testBtn.disabled = true;
-        testBtn.innerHTML = '<span class="spinner sm"></span>测试中…';
-        setConnResult(null, protocol === 'rdp' ? '正在测试 RDP 端口连接…' : '正在测试 SSH 连接…');
+        testBtn.innerHTML = '<span class="spinner sm"></span>' + (protocol === 'rdp' ? '验证中…' : '测试中…');
         try {
           const res = await api('/host-check', { method: 'POST', body: payload });
-          if (res.ok) setConnResult(true, (res.message || '连接成功') + ' · 耗时 ' + res.latency_ms + ' ms');
-          else setConnResult(false, res.message || '连接失败');
+          if (res.ok) toast((res.message || '连接成功') + ' · 耗时 ' + res.latency_ms + ' ms', 'success');
+          else toast(res.message || '连接失败', 'error');
         } catch (err) {
-          setConnResult(false, (err && err.message) || '测试失败');
+          toast((err && err.message) || '测试失败', 'error');
         }
         testBtn.disabled = false;
         testBtn.innerHTML = original;
       });
     }
+  }
+
+  /* ============================== 页面：资产账号 ============================== */
+
+  let accountCache = [];
+  const accountFilter = { search: '' };
+
+  async function renderAccounts(root) {
+    const q = accountFilter.search ? '?search=' + encodeURIComponent(accountFilter.search) : '';
+    const res = await api('/accounts' + q);
+    const accounts = res.items || [];
+    accountCache = accounts;
+    const writable = canWrite();
+    const rows = accounts.map(function (a) {
+      return '<tr>' +
+        '<td><div class="cell-strong">' + esc(a.name) + '</div>' + (a.remark ? '<div class="cell-sub">' + esc(a.remark) + '</div>' : '') + '</td>' +
+        '<td>' + esc(a.username) + '</td>' +
+        '<td><span class="tag ' + (a.auth_type === 'key' ? 'tag-indigo' : 'tag-plain') + '">' + (a.auth_type === 'key' ? 'SSH 私钥' : '密码') + '</span></td>' +
+        '<td>' + (a.host_count ? '<span class="tag tag-green">' + a.host_count + ' 台主机</span>' : '<span class="muted">未使用</span>') + '</td>' +
+        '<td class="muted nowrap">' + esc(fmtTime(a.updated_at)) + '</td>' +
+        '<td class="right nowrap"><div class="row-actions">' +
+          (writable ? '<button class="icon-btn" data-edit-account="' + a.id + '" title="编辑">' + I.edit + '</button>' : '') +
+          (writable ? '<button class="icon-btn danger" data-del-account="' + a.id + '" title="删除">' + I.trash + '</button>' : '') +
+        '</div></td>' +
+      '</tr>';
+    }).join('');
+
+    root.innerHTML =
+      '<div class="toolbar">' +
+        '<form id="account-search-form" class="toolbar-inline">' +
+          '<div class="search-box">' + I.search + '<input class="input" id="account-search" placeholder="搜索账号名称、登录用户、备注" value="' + esc(accountFilter.search) + '"></div>' +
+        '</form>' +
+        '<div class="spacer"></div>' +
+        (writable ? '<button class="btn primary" id="btn-add-account">' + I.plus + '新增账号</button>' : '<span class="readonly-hint">只读角色，仅可查看</span>') +
+      '</div>' +
+      '<div class="card">' +
+        (accounts.length
+          ? '<div class="table-wrap"><table><thead><tr><th>账号名称</th><th>登录用户</th><th>认证方式</th><th>引用主机</th><th>更新时间</th><th class="right">操作</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
+          : (accountFilter.search
+            ? emptyState('search', '没有符合条件的资产账号', '试试调整搜索关键字')
+            : emptyState('key', '还没有资产账号', '添加可复用的登录账号，在新增或编辑主机时直接选择使用'))) +
+        '<div class="card-foot-note">资产账号集中保存登录用户与凭据（AES-GCM 加密），可被多台主机复用；修改或更换凭据后，所有引用该账号的主机自动使用最新凭据。被主机引用的账号需先解除绑定才能删除。</div>' +
+      '</div>' +
+      '<div class="list-foot">共 ' + accounts.length + ' 个账号</div>';
+
+    $('#account-search-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      accountFilter.search = $('#account-search').value.trim();
+      refreshContent();
+    });
+    const addBtn = $('#btn-add-account');
+    if (addBtn) addBtn.addEventListener('click', function () { openAccountModal(null); });
+
+    const card = root.querySelector('.card');
+    if (card) {
+      card.addEventListener('click', async function (e) {
+        const edit = e.target.closest('[data-edit-account]');
+        if (edit) {
+          const acc = accountCache.find(function (a) { return a.id === Number(edit.dataset.editAccount); });
+          if (acc) openAccountModal(acc);
+          return;
+        }
+        const del = e.target.closest('[data-del-account]');
+        if (del) {
+          const id = Number(del.dataset.delAccount);
+          const acc = accountCache.find(function (a) { return a.id === id; });
+          if (!acc) return;
+          const ok = await confirmDialog({
+            title: '删除资产账号',
+            message: '确定删除资产账号「' + acc.name + '」吗？' + (acc.host_count ? '该账号正被 ' + acc.host_count + ' 台主机引用，需先解除绑定才能删除。' : '删除后无法恢复。')
+          });
+          if (!ok) return;
+          try {
+            await api('/accounts/' + id, { method: 'DELETE' });
+            toast('资产账号已删除');
+            refreshContent();
+          } catch (err) { toast(err.message, 'error'); }
+        }
+      });
+    }
+  }
+
+  function openAccountModal(acc) {
+    const isEdit = !!acc;
+    const auth = acc ? (acc.auth_type || 'password') : 'password';
+    const body =
+      '<form id="account-form" class="form-grid" autocomplete="off">' +
+        '<div class="field"><label class="required">账号名称</label><input class="input" name="name" maxlength="128" value="' + esc(acc ? acc.name : '') + '" placeholder="例如 生产环境 root"></div>' +
+        '<div class="field"><label class="required">登录用户</label><input class="input" name="username" maxlength="64" value="' + esc(acc ? acc.username : '') + '" placeholder="例如 root"></div>' +
+        '<div class="field"><label>认证方式</label><select class="input" name="auth_type">' +
+          '<option value="password"' + (auth !== 'key' ? ' selected' : '') + '>密码认证</option>' +
+          '<option value="key"' + (auth === 'key' ? ' selected' : '') + '>SSH 私钥</option>' +
+        '</select><div class="hint">RDP 主机仅支持密码认证的账号。</div></div>' +
+        '<div class="field"><label>备注</label><input class="input" name="remark" maxlength="255" value="' + esc(acc ? acc.remark : '') + '" placeholder="可选，例如 用途说明"></div>' +
+        '<div class="field full" id="account-cred-password"><label' + (isEdit ? '' : ' class="required"') + '>登录密码</label><input class="input" type="password" name="password" autocomplete="new-password" placeholder="' + (isEdit ? '留空表示保持原密码不变' : '请输入登录密码') + '"><div class="hint">使用 AES-GCM 加密保存，页面不会回显明文。</div></div>' +
+        '<div class="field full" id="account-cred-key" style="display:none"><label' + (isEdit ? '' : ' class="required"') + '>SSH 私钥</label><textarea class="input mono" name="private_key" rows="5" placeholder="' + (isEdit ? '留空表示保持原私钥不变' : '-----BEGIN OPENSSH PRIVATE KEY-----\n...') + '"></textarea><div class="hint">使用 AES-GCM 加密保存；暂不支持带口令的私钥；仅可用于 SSH 主机。</div></div>' +
+      '</form>';
+
+    openModal({
+      title: isEdit ? '编辑资产账号' : '新增资产账号',
+      body: body,
+      okText: isEdit ? '保存修改' : '创建账号',
+      wide: true,
+      onOk: async function () {
+        const form = $('#account-form');
+        const fd = new FormData(form);
+        const name = String(fd.get('name') || '').trim();
+        const username = String(fd.get('username') || '').trim();
+        const authType = String(fd.get('auth_type') || 'password');
+        const password = String(fd.get('password') || '');
+        const privateKey = String(fd.get('private_key') || '');
+        const remark = String(fd.get('remark') || '').trim();
+        if (!name || !username) { toast('请填写账号名称和登录用户', 'error'); return false; }
+        if (!isEdit) {
+          if (authType === 'password' && !password) { toast('请填写登录密码', 'error'); return false; }
+          if (authType === 'key' && !privateKey.trim()) { toast('请填写 SSH 私钥', 'error'); return false; }
+        } else {
+          if (authType === 'password' && acc.auth_type !== 'password' && !password) { toast('切换为密码认证需填写登录密码', 'error'); return false; }
+          if (authType === 'key' && acc.auth_type !== 'key' && !privateKey.trim()) { toast('切换为 SSH 私钥认证需填写登录私钥', 'error'); return false; }
+        }
+        const payload = {
+          name: name,
+          username: username,
+          auth_type: authType,
+          remark: remark,
+          password: authType === 'password' ? password : '',
+          private_key: authType === 'key' ? privateKey : ''
+        };
+        if (isEdit) await api('/accounts/' + acc.id, { method: 'PUT', body: payload });
+        else await api('/accounts', { method: 'POST', body: payload });
+        toast(isEdit ? '资产账号已更新' : '资产账号已创建');
+        refreshContent();
+      }
+    });
+
+    const form = $('#account-form');
+    const authSelect = form.querySelector('[name=auth_type]');
+    function syncCred() {
+      const isKey = authSelect.value === 'key';
+      $('#account-cred-password').style.display = isKey ? 'none' : '';
+      $('#account-cred-key').style.display = isKey ? '' : 'none';
+    }
+    authSelect.addEventListener('change', syncCred);
+    syncCred();
   }
 
   /* ============================== 页面：批量执行 ============================== */
@@ -3833,7 +4045,7 @@
 
   /* ============================== 页面：操作记录 ============================== */
 
-  const recordFilter = { search: '' };
+  const recordFilter = { search: '', protocol: '' };
   let recordPage = 1;
 
   function recordDuration(sess) {
@@ -3854,6 +4066,7 @@
     const pageSize = 12;
     const qs = new URLSearchParams({ page: String(recordPage), page_size: String(pageSize) });
     if (recordFilter.search) qs.set('search', recordFilter.search);
+    if (recordFilter.protocol) qs.set('protocol', recordFilter.protocol);
     const res = await api('/terminal-sessions?' + qs.toString());
     const items = res.items || [];
     const total = res.total || 0;
@@ -3867,11 +4080,19 @@
     const rows = items.map(function (s) {
       const running = s.status === 'running';
       const statusPill = running ? '<span class="pill running">进行中</span>' : '<span class="pill success">已结束</span>';
+      const isRdp = (s.protocol || 'ssh') === 'rdp';
+      const typeTag = isRdp ? '<span class="tag tag-indigo">RDP 桌面</span>' : '<span class="tag tag-plain">Web 终端</span>';
+      const content = isRdp
+        ? ((s.video_size || 0) > 0
+            ? '录像 ' + esc(sftpFmtSize(s.video_size)) + (s.video_truncated ? '（已达上限）' : '')
+            : (running ? '录制中…' : '无录像'))
+        : (s.command_count || 0) + ' 条命令';
       return '<tr>' +
         '<td><div class="cell-strong">' + esc(s.host_name || ('主机 #' + s.host_id)) + '</div><div class="cell-sub mono">' + esc(s.ip || '') + '</div></td>' +
+        '<td>' + typeTag + '</td>' +
         '<td>' + esc(s.host_user || '—') + '</td>' +
         '<td>' + esc(s.operator || '—') + '</td>' +
-        '<td>' + (s.command_count || 0) + ' 条</td>' +
+        '<td>' + content + '</td>' +
         '<td>' + statusPill + '</td>' +
         '<td class="muted nowrap">' + esc(fmtTime(s.started_at)) + '</td>' +
         '<td class="muted nowrap">' + esc(recordDuration(s)) + '</td>' +
@@ -3886,6 +4107,11 @@
       '<div class="toolbar">' +
         '<form id="record-search-form" class="toolbar-inline">' +
           '<div class="search-box">' + I.search + '<input class="input" id="record-search" placeholder="搜索主机、IP、登录用户、操作人" value="' + esc(recordFilter.search) + '"></div>' +
+          '<select class="input input-sm" id="record-protocol-filter" style="width:auto">' +
+            '<option value=""' + (!recordFilter.protocol ? ' selected' : '') + '>全部类型</option>' +
+            '<option value="ssh"' + (recordFilter.protocol === 'ssh' ? ' selected' : '') + '>Web 终端</option>' +
+            '<option value="rdp"' + (recordFilter.protocol === 'rdp' ? ' selected' : '') + '>RDP 桌面</option>' +
+          '</select>' +
           '<button class="btn primary" type="submit">查询</button>' +
         '</form>' +
         '<div class="spacer"></div>' +
@@ -3893,8 +4119,8 @@
       '</div>' +
       '<div class="card">' +
         (items.length
-          ? '<div class="table-wrap"><table><thead><tr><th>主机</th><th>登录用户</th><th>操作人</th><th>命令数</th><th>状态</th><th>开始时间</th><th>时长</th><th class="right">操作</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
-          : emptyState('history', '暂无操作记录', '通过 Web 终端连接主机后，键入的命令与返回内容会自动记录在这里')) +
+          ? '<div class="table-wrap"><table><thead><tr><th>主机</th><th>类型</th><th>登录用户</th><th>操作人</th><th>记录内容</th><th>状态</th><th>开始时间</th><th>时长</th><th class="right">操作</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
+          : emptyState('history', '暂无操作记录', '通过 Web 终端或 RDP 远程桌面连接主机后，操作与录像会自动记录在这里')) +
         '<div class="pager"><span class="muted">第 ' + recordPage + ' / ' + totalPages + ' 页</span><div class="pager-btns">' +
           '<button class="btn ghost sm" id="record-prev"' + (recordPage <= 1 ? ' disabled' : '') + '>上一页</button>' +
           '<button class="btn ghost sm" id="record-next"' + (recordPage >= totalPages ? ' disabled' : '') + '>下一页</button>' +
@@ -3907,6 +4133,14 @@
       recordPage = 1;
       refreshContent();
     });
+    const protocolFilter = $('#record-protocol-filter');
+    if (protocolFilter) {
+      protocolFilter.addEventListener('change', function () {
+        recordFilter.protocol = protocolFilter.value;
+        recordPage = 1;
+        refreshContent();
+      });
+    }
     $('#record-prev').addEventListener('click', function () { if (recordPage > 1) { recordPage--; refreshContent(); } });
     $('#record-next').addEventListener('click', function () { if (recordPage < totalPages) { recordPage++; refreshContent(); } });
 
@@ -3943,6 +4177,10 @@
     }
     const commands = sess.commands || [];
     const running = sess.status === 'running';
+    if ((sess.protocol || 'ssh') === 'rdp') {
+      openRdpRecordDetail(sess);
+      return;
+    }
     const statusPill = running ? '<span class="pill running">进行中</span>' : '<span class="pill success">已结束</span>';
     const hostName = sess.host_name || ('主机 #' + sess.host_id);
     const output = sess.output || '';
@@ -4051,6 +4289,114 @@
     }
   }
 
+  function openRdpRecordDetail(sess) {
+    const running = sess.status === 'running';
+    const statusPill = running ? '<span class="pill running">录制中</span>' : '<span class="pill success">已结束</span>';
+    const hostName = sess.host_name || ('主机 #' + sess.host_id);
+    const videoSize = Number(sess.video_size) || 0;
+    const hasVideo = videoSize > 0;
+    const resolution = sess.resolution || '—';
+    const reason = sess.disconnect_reason || '—';
+    const videoHtml = hasVideo
+      ? '<div class="record-terminal-wrap">' +
+          '<video id="rdp-record-video" class="rdp-record-video" controls playsinline preload="metadata"></video>' +
+          '<div id="rdp-record-video-status" class="record-empty">正在加载录像…</div>' +
+        '</div>'
+      : (running
+          ? '<div class="record-empty">会话仍在进行中，录像将在会话结束后可回放。</div>'
+          : '<div class="record-empty">本次会话没有保存录像（浏览器不支持画面录制，或录制过程未产生画面数据）。</div>');
+
+    const body =
+      '<div class="record-detail">' +
+        '<div class="record-hero">' +
+          '<div class="record-hero-top">' +
+            '<div class="record-hero-host">' +
+              '<span class="record-host-icon">' + I.desktop + '</span>' +
+              '<div class="record-host-text"><div class="record-host-name">' + esc(hostName) + '</div><div class="record-host-ip mono">' + esc(sess.ip || '') + '</div></div>' +
+            '</div>' +
+            '<div class="record-hero-status">' + statusPill + '</div>' +
+          '</div>' +
+          '<div class="record-meta-grid">' +
+            '<div class="record-meta-item"><span class="muted">Windows 用户</span><span class="mono">' + esc(sess.host_user || '—') + '</span></div>' +
+            '<div class="record-meta-item"><span class="muted">操作人</span><span>' + esc(sess.operator || '—') + '</span></div>' +
+            '<div class="record-meta-item"><span class="muted">开始时间</span><span>' + esc(fmtTime(sess.started_at)) + '</span></div>' +
+            '<div class="record-meta-item"><span class="muted">结束时间</span><span>' + (sess.ended_at ? esc(fmtTime(sess.ended_at)) : '—') + '</span></div>' +
+            '<div class="record-meta-item"><span class="muted">时长</span><span>' + esc(recordDuration(sess)) + '</span></div>' +
+            '<div class="record-meta-item"><span class="muted">分辨率</span><span>' + esc(resolution) + '</span></div>' +
+            '<div class="record-meta-item"><span class="muted">结束原因</span><span>' + esc(reason) + '</span></div>' +
+            '<div class="record-meta-item"><span class="muted">录像大小</span><span>' + (hasVideo ? esc(sftpFmtSize(videoSize)) : '—') + '</span></div>' +
+          '</div>' +
+        '</div>' +
+        (sess.video_truncated ? '<div class="record-tip record-tip-warn">录像已超过单会话存储上限，仅保留前面的内容。</div>' : '') +
+        '<div class="record-panel">' +
+          '<div class="record-panel-head">' +
+            '<div class="record-panel-title">' + I.desktop + '<span>桌面录像</span><span class="record-panel-sub">浏览器内录制，平台保存与回放</span></div>' +
+            (hasVideo ? '<span class="record-panel-meta">' + esc(sftpFmtSize(videoSize)) + '</span>' : '') +
+          '</div>' +
+          videoHtml +
+        '</div>' +
+      '</div>';
+
+    let objectUrl = null;
+    const modal = openModal({
+      title: '操作记录 #' + sess.id,
+      body: body,
+      xwide: true,
+      hideOk: true,
+      cancelText: '关闭',
+      onClose: function () {
+        const video = $('#rdp-record-video');
+        if (video) {
+          try { video.pause(); } catch (e) { /* ignore */ }
+          video.removeAttribute('src');
+          try { video.load(); } catch (e) { /* ignore */ }
+        }
+        if (objectUrl) {
+          try { URL.revokeObjectURL(objectUrl); } catch (e) { /* ignore */ }
+          objectUrl = null;
+        }
+      }
+    });
+    if (!hasVideo) return;
+    const video = $('#rdp-record-video');
+    const statusEl = $('#rdp-record-video-status');
+    (async function loadVideo() {
+      try {
+        const res = await fetch('/api/rdp-sessions/' + sess.id + '/video', {
+          headers: state.token ? { Authorization: 'Bearer ' + state.token } : {}
+        });
+        if (res.status === 401) {
+          logout(false);
+          throw new Error('登录已过期，请重新登录');
+        }
+        if (!res.ok) {
+          let msg = '加载录像失败';
+          try {
+            const data = await res.json();
+            if (data && data.error) msg = data.error;
+          } catch (e) { /* ignore */ }
+          throw new Error(msg);
+        }
+        const blob = await res.blob();
+        objectUrl = URL.createObjectURL(blob);
+        if (!document.body.contains(video)) return;
+        video.src = objectUrl;
+        if (statusEl) statusEl.style.display = 'none';
+        video.addEventListener('error', function () {
+          if (statusEl) {
+            statusEl.style.display = '';
+            statusEl.textContent = '录像无法播放（录制可能异常中断，或当前浏览器不支持该视频格式）';
+          }
+        });
+      } catch (e) {
+        if (statusEl) {
+          statusEl.style.display = '';
+          statusEl.textContent = (e && e.message) ? e.message : '加载录像失败';
+        }
+      }
+    })();
+  }
+
   /* ============================== 页面：系统设置 ============================== */
 
   async function renderSettings(root) {
@@ -4081,7 +4427,7 @@
             '<div class="card-head settings-card-head">' +
               '<div class="settings-card-title">' +
                 '<span class="settings-card-icon record">' + I.history + '</span>' +
-                '<div><h3>操作记录</h3><div class="settings-card-sub">管理 Web 终端操作记录的保存期限与过期清理</div></div>' +
+                '<div><h3>操作记录</h3><div class="settings-card-sub">管理 Web 终端与 RDP 桌面操作记录的保存期限与过期清理</div></div>' +
               '</div>' +
               '<span class="settings-head-meta">当前共有 ' + total + ' 条操作记录</span>' +
             '</div>' +
@@ -4451,6 +4797,181 @@
     modal: null
   };
 
+  let rdpRecord = null;
+
+  function rdpNewSessionRef() {
+    try {
+      if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+        return window.crypto.randomUUID().replace(/-/g, '');
+      }
+      if (window.crypto && window.crypto.getRandomValues) {
+        const arr = new Uint8Array(16);
+        window.crypto.getRandomValues(arr);
+        return Array.from(arr, function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+      }
+    } catch (e) { /* ignore */ }
+    return String(Date.now()) + Math.random().toString(16).slice(2);
+  }
+
+  function rdpPickVideoMime() {
+    if (typeof MediaRecorder === 'undefined') return '';
+    const candidates = ['video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+    for (let i = 0; i < candidates.length; i++) {
+      try {
+        if (MediaRecorder.isTypeSupported(candidates[i])) return candidates[i];
+      } catch (e) { /* ignore */ }
+    }
+    return '';
+  }
+
+  async function rdpUploadRecordChunk(rec, seq, blob) {
+    if (!rec || rec.drop) return;
+    let res;
+    try {
+      res = await fetch('/api/rdp-sessions/' + rec.id + '/chunks?seq=' + seq, {
+        method: 'POST',
+        headers: {
+          'Authorization': 'Bearer ' + state.token,
+          'Content-Type': 'application/octet-stream'
+        },
+        body: blob
+      });
+    } catch (e) {
+      return;
+    }
+    if (res.status === 401) {
+      logout(false);
+      rec.drop = true;
+      return;
+    }
+    if (!res.ok) {
+      if (res.status === 413) rec.truncated = true;
+      rec.drop = true;
+    }
+  }
+
+  function rdpFinalizeRecord(rec, reason) {
+    if (!rec || rec.finalized) return Promise.resolve();
+    rec.finalized = true;
+    const finish = async function () {
+      try { await rec.chain; } catch (e) { /* ignore */ }
+      let resolution = '';
+      try {
+        if (rec.canvas && rec.canvas.width > 0 && rec.canvas.height > 0) {
+          resolution = rec.canvas.width + 'x' + rec.canvas.height;
+        }
+      } catch (e) { /* ignore */ }
+      try {
+        await api('/rdp-sessions/' + rec.id + '/finish', {
+          method: 'POST',
+          body: { disconnect_reason: reason || '', resolution: resolution }
+        });
+      } catch (e) { /* ignore */ }
+      try {
+        if (rec.stream) rec.stream.getTracks().forEach(function (t) { t.stop(); });
+      } catch (e) { /* ignore */ }
+    };
+    return new Promise(function (resolve) {
+      if (rec.recorder && rec.recorder.state !== 'inactive') {
+        rec.recorder.onstop = function () { finish().then(resolve, resolve); };
+        try { rec.recorder.stop(); } catch (e) { finish().then(resolve, resolve); }
+      } else {
+        finish().then(resolve, resolve);
+      }
+    });
+  }
+
+  function rdpFinishRecord(reason) {
+    const rec = rdpRecord;
+    rdpRecord = null;
+    if (rec) rdpFinalizeRecord(rec, reason);
+  }
+
+  function rdpBeaconFinishRecord(reason) {
+    const rec = rdpRecord;
+    if (!rec || !navigator.sendBeacon) return;
+    try {
+      const body = new Blob([JSON.stringify({ disconnect_reason: reason || '页面关闭' })], { type: 'application/json' });
+      let url = '/api/rdp-sessions/' + rec.id + '/finish';
+      if (state.token) url += '?token=' + encodeURIComponent(state.token);
+      if (navigator.sendBeacon(url, body)) rdpRecord = null;
+    } catch (e) { /* ignore */ }
+  }
+
+  window.addEventListener('pagehide', function () {
+    if (rdpRecord) rdpBeaconFinishRecord('页面关闭');
+  });
+
+  async function rdpStartRecord(session, canvas, host, resolution, recordRef) {
+    const mime = rdpPickVideoMime();
+    let created = null;
+    try {
+      created = await api('/rdp-sessions', {
+        method: 'POST',
+        body: {
+          host_id: host.id,
+          resolution: resolution ? (resolution.w + 'x' + resolution.h) : '',
+          video_mime: mime,
+          session_ref: recordRef
+        }
+      });
+    } catch (e) {
+      return;
+    }
+    if (!created || !created.id) return;
+    const rec = {
+      id: created.id,
+      canvas: canvas,
+      recorder: null,
+      stream: null,
+      chain: Promise.resolve(),
+      seq: 0,
+      drop: false,
+      truncated: false,
+      finalized: false,
+      noVideo: false,
+      mime: mime
+    };
+    if (rdpRecord && rdpRecord !== rec) {
+      const old = rdpRecord;
+      rdpRecord = null;
+      rdpFinalizeRecord(old, '重新连接');
+    }
+    if (rdpState.session !== session || !rdpState.connected) {
+      rdpFinalizeRecord(rec, '连接已断开');
+      return;
+    }
+    rdpRecord = rec;
+    if (!mime || !canvas || typeof canvas.captureStream !== 'function') {
+      rec.noVideo = true;
+      return;
+    }
+    try {
+      const stream = canvas.captureStream(8);
+      rec.stream = stream;
+      const recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 1200000 });
+      rec.recorder = recorder;
+      recorder.ondataavailable = function (e) {
+        if (!e.data || !e.data.size || rec.drop) return;
+        const seq = rec.seq++;
+        const blob = e.data;
+        rec.chain = rec.chain.then(function () {
+          return rdpUploadRecordChunk(rec, seq, blob);
+        }).catch(function () { /* ignore */ });
+      };
+      recorder.onerror = function () {
+        rec.noVideo = true;
+      };
+      recorder.start(5000);
+    } catch (e) {
+      rec.noVideo = true;
+      if (rec.stream) {
+        try { rec.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (err) { /* ignore */ }
+        rec.stream = null;
+      }
+    }
+  }
+
   const RDP_SCANCODE = {
     'Escape': 0x01, 'Digit1': 0x02, 'Digit2': 0x03, 'Digit3': 0x04,
     'Digit4': 0x05, 'Digit5': 0x06, 'Digit6': 0x07, 'Digit7': 0x08,
@@ -4630,6 +5151,7 @@
 
   function reconnectRdpWithResolution() {
     if (!rdpState.host) return;
+    rdpFinishRecord('切换分辨率重连');
     rdpState.seq++;
     const old = rdpState.session;
     rdpState.session = null;
@@ -5042,7 +5564,8 @@
     }
   }
 
-  function rdpFinish(kind, text) {
+  function rdpFinish(kind, text, reason) {
+    rdpFinishRecord(reason || text || '会话结束');
     if (rdpState.abort) {
       try { rdpState.abort.abort(); } catch (e) { /* ignore */ }
       rdpState.abort = null;
@@ -5067,6 +5590,7 @@
   }
 
   function disposeRdp() {
+    rdpFinishRecord('页面关闭或切换');
     rdpState.seq++;
     const session = rdpState.session;
     rdpState.session = null;
@@ -5096,6 +5620,7 @@
   }
 
   function disconnectRdp() {
+    rdpFinishRecord('用户主动断开');
     const session = rdpState.session;
     rdpState.seq++;
     rdpState.session = null;
@@ -5175,6 +5700,7 @@
     if (rdpState.connecting || rdpState.session || !rdpState.host) return;
     const host = rdpState.host;
     const seq = ++rdpState.seq;
+    const recordRef = rdpNewSessionRef();
     const connectBtn = $('#rdp-connect');
     const disconnectBtn = $('#rdp-disconnect');
     const resSelect = $('#rdp-resolution');
@@ -5205,7 +5731,7 @@
       rdpSetStatus('connecting', '正在连接…');
 
       const wsProto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const proxyUrl = wsProto + '//' + location.host + '/api/rdp/proxy?host_id=' + encodeURIComponent(host.id) + '&token=' + encodeURIComponent(state.token);
+      const proxyUrl = wsProto + '//' + location.host + '/api/rdp/proxy?host_id=' + encodeURIComponent(host.id) + '&token=' + encodeURIComponent(state.token) + '&session_ref=' + encodeURIComponent(recordRef);
 
       const builder = new mod.SessionBuilder();
       builder.username(cred.username);
@@ -5282,6 +5808,7 @@
       rdpState.abort = new AbortController();
       bindRdpInput(canvas, session, mod, rdpState.abort.signal);
       canvas.focus();
+      rdpStartRecord(session, canvas, host, { w: ds.width, h: ds.height }, recordRef);
 
       session.run().then(function (info) {
         if (rdpState.session !== session) return;
@@ -5596,18 +6123,513 @@
     connectRdp();
   }
 
+  /* ============================== 页面：插件中心 ============================== */
+
+  const pluginState = {
+    plugins: [],
+    hosts: [],
+    groups: [],
+    runs: [],
+    runTotal: 0,
+    lastRun: null
+  };
+
+  async function reloadPluginsData() {
+    const results = await Promise.all([
+      api('/plugins'),
+      api('/hosts'),
+      api('/groups'),
+      api('/plugins/runs?page=1&page_size=20')
+    ]);
+    pluginState.plugins = results[0].items || [];
+    pluginState.hosts = (results[1].items || []).filter(function (h) { return (h.protocol || 'ssh') !== 'rdp'; });
+    pluginState.groups = results[2].items || [];
+    pluginState.runs = results[3].items || [];
+    pluginState.runTotal = results[3].total || 0;
+  }
+
+  function pluginRunDuration(run) {
+    if (!run || !run.started_at || !run.ended_at) return '—';
+    const ms = new Date(run.ended_at).getTime() - new Date(run.started_at).getTime();
+    if (!isFinite(ms) || ms < 0) return '—';
+    return ms >= 1000 ? (ms / 1000).toFixed(1) + ' s' : Math.round(ms) + ' ms';
+  }
+
+  function pluginRunResultHtml(run, inline) {
+    const results = run.results || [];
+    const hostCards = results.map(function (r) {
+      return '<div class="plugin-result-item ' + (r.status === 'success' ? 'ok' : 'bad') + '">' +
+        '<div class="plugin-result-head">' +
+          '<div class="plugin-result-hostline"><span class="plugin-result-host">' + esc(r.host_name) + '</span>' +
+            (r.ip ? ' <span class="mono muted">' + esc(r.ip) + '</span>' : '') + '</div>' +
+          '<div class="plugin-result-meta">' + execPill(r.status) +
+            '<span class="muted">退出码 ' + r.exit_code + '</span>' +
+            '<span class="muted">' + r.duration_ms + ' ms</span></div>' +
+        '</div>' +
+        (r.error ? '<div class="plugin-result-error">' + esc(r.error) + '</div>' : '') +
+        (r.output ? '<pre class="plugin-output">' + esc(r.output) + '</pre>' : (!r.error ? '<div class="muted plugin-result-empty">无输出</div>' : '')) +
+      '</div>';
+    }).join('');
+    const paramKeys = run.params ? Object.keys(run.params) : [];
+    return '<section class="card plugin-result-card' + (inline ? '' : ' in-modal') + '">' +
+      '<div class="card-head plugin-result-card-head">' +
+        '<div>' +
+          '<h3>执行结果 · ' + esc(run.plugin_name) + ' / ' + esc(run.action_name) + '</h3>' +
+          '<div class="muted plugin-result-summary">' + esc(run.operator || '—') + ' · ' + esc(fmtTime(run.started_at || run.created_at)) + ' · ' + (run.success_count || 0) + ' / ' + (run.host_count || 0) + ' 成功</div>' +
+        '</div>' +
+        '<div>' + execPill(run.status) + '</div>' +
+      '</div>' +
+      '<div class="card-body plugin-result-body">' +
+        (paramKeys.length ? '<div class="plugin-params"><span class="muted">执行参数：</span>' + paramKeys.map(function (k) {
+          return '<span class="tag tag-plain"><span class="mono">' + esc(k) + '</span> = ' + esc(run.params[k] === '' ? '（空）' : run.params[k]) + '</span>';
+        }).join(' ') + '</div>' : '') +
+        (hostCards || emptyState('info', '无执行结果', '')) +
+      '</div>' +
+    '</section>';
+  }
+
+  function pluginCardHtml(p, admin, writable) {
+    const enabled = !!p.enabled;
+    const actions = Array.isArray(p.actions) ? p.actions : [];
+    const canRun = enabled && writable && (p.type !== 'local' || admin);
+    const actionBtns = actions.map(function (a) {
+      return '<button type="button" class="btn ghost sm plugin-action-btn" data-plugin-run="' + p.id + '" data-action-id="' + esc(a.id) + '"' + (canRun ? '' : ' disabled') + ' title="' + esc(a.description || a.name) + '">' + I.play + esc(a.name) + '</button>';
+    }).join('');
+    let hint = '';
+    if (!enabled) hint = '<span class="plugin-disabled-hint">插件已停用，启用后可运行</span>';
+    else if (p.type === 'local' && writable && !admin) hint = '<span class="plugin-disabled-hint">本地插件仅管理员可运行</span>';
+    else if (!writable && enabled) hint = '<span class="plugin-disabled-hint">只读角色无法运行插件</span>';
+    return '<article class="card plugin-card' + (enabled ? '' : ' disabled') + '">' +
+      '<div class="plugin-card-head">' +
+        '<div class="plugin-card-title">' +
+          '<span class="plugin-card-icon ' + (p.type === 'local' ? 'local' : 'remote') + '">' + (I[p.icon] || I.puzzle) + '</span>' +
+          '<div class="plugin-card-main">' +
+            '<div class="plugin-card-name">' + esc(p.name) + (p.version ? ' <span class="plugin-version">v' + esc(p.version) + '</span>' : '') + '</div>' +
+            '<div class="plugin-card-meta"><span class="tag ' + (p.type === 'local' ? 'tag-green' : 'tag-indigo') + '">' + esc(p.type_label || (p.type === 'local' ? '平台本地脚本' : '远程主机脚本')) + '</span>' +
+              (p.author ? '<span class="muted">' + esc(p.author) + '</span>' : '') +
+              (!enabled ? '<span class="tag tag-red">已停用</span>' : '') +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+        (admin
+          ? '<div class="plugin-card-admin">' +
+              '<button type="button" class="btn ghost sm" data-plugin-toggle="' + p.id + '" data-enabled="' + (enabled ? '1' : '0') + '">' + I.power + (enabled ? '停用' : '启用') + '</button>' +
+              '<button type="button" class="icon-btn danger" data-plugin-delete="' + p.id + '" title="卸载插件">' + I.trash + '</button>' +
+            '</div>'
+          : '') +
+      '</div>' +
+      '<div class="plugin-card-desc">' + esc(p.description || '暂无描述') + '</div>' +
+      '<div class="plugin-card-actions">' +
+        (actions.length ? actionBtns : '<span class="muted">未定义动作</span>') + hint +
+      '</div>' +
+      '<div class="plugin-card-foot"><span class="mono muted">ID: ' + esc(p.key) + '</span><span class="muted">' + actions.length + ' 个动作</span></div>' +
+    '</article>';
+  }
+
+  function renderPluginsPage(root) {
+    const admin = isAdmin();
+    const writable = canWrite();
+    const plugins = pluginState.plugins;
+    const runsRows = pluginState.runs.map(function (r) {
+      return '<tr>' +
+        '<td><div class="cell-strong">' + esc(r.plugin_name) + '</div><div class="cell-sub">' + esc(r.action_name) + '</div></td>' +
+        '<td>' + execPill(r.status) + '</td>' +
+        '<td class="nowrap">' + r.success_count + ' / ' + r.host_count + '</td>' +
+        '<td>' + esc(r.operator || '—') + '</td>' +
+        '<td class="muted nowrap" title="' + esc(fmtTime(r.created_at)) + '">' + esc(timeAgo(r.created_at)) + '</td>' +
+        '<td class="muted nowrap">' + esc(pluginRunDuration(r)) + '</td>' +
+        '<td class="right"><button type="button" class="btn ghost sm" data-plugin-run-view="' + r.id + '">查看</button></td>' +
+      '</tr>';
+    }).join('');
+    root.innerHTML =
+      '<div class="toolbar plugin-toolbar">' +
+        '<div class="plugin-intro">' +
+          '<span class="plugin-intro-icon">' + I.puzzle + '</span>' +
+          '<div><div class="plugin-intro-title">插件中心</div><div class="muted">按需安装插件扩展平台能力：远程脚本在所选 SSH 主机执行，本地脚本在平台服务器执行</div></div>' +
+        '</div>' +
+        '<div class="spacer"></div>' +
+        (admin
+          ? '<button class="btn ghost" id="plugin-help-btn">' + I.info + '插件格式说明</button>' +
+            '<button class="btn primary" id="plugin-upload-btn">' + I.upload + '上传插件</button>'
+          : '') +
+      '</div>' +
+      (pluginState.lastRun ? pluginRunResultHtml(pluginState.lastRun, true) : '') +
+      (plugins.length
+        ? '<div class="plugin-grid">' + plugins.map(function (p) { return pluginCardHtml(p, admin, writable); }).join('') + '</div>'
+        : '<div class="card"><div class="card-body">' + emptyState('puzzle', '还没有安装插件', admin ? '点击右上角「上传插件」安装 .zip 插件包或 .json 清单，按需扩展平台能力' : '管理员尚未安装可用插件') + '</div></div>') +
+      '<section class="card plugin-history-card">' +
+        '<div class="card-head"><h3>最近运行记录</h3><span class="muted">共 ' + pluginState.runTotal + ' 条</span></div>' +
+        (pluginState.runs.length
+          ? '<div class="table-wrap"><table><thead><tr><th>插件 / 动作</th><th>状态</th><th>成功 / 目标</th><th>操作人</th><th>时间</th><th>耗时</th><th class="right">操作</th></tr></thead><tbody>' + runsRows + '</tbody></table></div>'
+          : emptyState('history', '暂无插件运行记录', '运行插件动作后会在这里显示历史记录')) +
+      '</section>';
+    bindPluginEvents();
+  }
+
+  async function renderPlugins(root) {
+    pluginState.lastRun = null;
+    await reloadPluginsData();
+    renderPluginsPage(root);
+  }
+
+  function bindPluginEvents() {
+    const uploadBtn = $('#plugin-upload-btn');
+    if (uploadBtn) uploadBtn.addEventListener('click', showPluginUploadModal);
+    const helpBtn = $('#plugin-help-btn');
+    if (helpBtn) helpBtn.addEventListener('click', showPluginHelpModal);
+    const grid = $('.plugin-grid');
+    if (grid) {
+      grid.addEventListener('click', function (e) {
+        const runBtn = e.target.closest('[data-plugin-run]');
+        if (runBtn) {
+          const plugin = pluginState.plugins.find(function (p) { return String(p.id) === runBtn.dataset.pluginRun; });
+          const action = plugin && (plugin.actions || []).find(function (a) { return a.id === runBtn.dataset.actionId; });
+          if (plugin && action) openPluginRunModal(plugin, action);
+          return;
+        }
+        const toggleBtn = e.target.closest('[data-plugin-toggle]');
+        if (toggleBtn) {
+          togglePlugin(Number(toggleBtn.dataset.pluginToggle), toggleBtn.dataset.enabled !== '1');
+          return;
+        }
+        const delBtn = e.target.closest('[data-plugin-delete]');
+        if (delBtn) deletePlugin(Number(delBtn.dataset.pluginDelete));
+      });
+    }
+    const historyCard = $('.plugin-history-card');
+    if (historyCard) {
+      historyCard.addEventListener('click', function (e) {
+        const viewBtn = e.target.closest('[data-plugin-run-view]');
+        if (viewBtn) openPluginRunDetailModal(Number(viewBtn.dataset.pluginRunView));
+      });
+    }
+  }
+
+  async function togglePlugin(id, enable) {
+    try {
+      await api('/plugins/' + id, { method: 'PUT', body: { enabled: enable } });
+      toast(enable ? '插件已启用' : '插件已停用');
+      await reloadPluginsData();
+      renderPluginsPage($('#content'));
+    } catch (err) {
+      toast((err && err.message) || '操作失败', 'error');
+    }
+  }
+
+  async function deletePlugin(id) {
+    const plugin = pluginState.plugins.find(function (p) { return p.id === id; });
+    const ok = await confirmDialog({
+      title: '卸载插件',
+      message: '确定卸载插件「' + (plugin ? plugin.name : '') + '」吗？插件文件与运行记录将一并删除。',
+      okText: '卸载',
+      danger: true
+    });
+    if (!ok) return;
+    try {
+      await api('/plugins/' + id, { method: 'DELETE' });
+      toast('插件已卸载');
+      await reloadPluginsData();
+      renderPluginsPage($('#content'));
+    } catch (err) {
+      toast((err && err.message) || '卸载失败', 'error');
+    }
+  }
+
+  async function openPluginRunDetailModal(runId) {
+    try {
+      const run = await api('/plugins/runs/' + runId);
+      openModal({
+        title: '插件运行详情',
+        body: pluginRunResultHtml(run, false),
+        hideOk: true,
+        cancelText: '关闭',
+        wide: true
+      });
+    } catch (err) {
+      toast((err && err.message) || '加载运行记录失败', 'error');
+    }
+  }
+
+  async function openPluginRunModal(plugin, action) {
+    const isLocal = plugin.type === 'local';
+    if (!canWrite()) { toast('只读角色无法运行插件', 'error'); return; }
+    if (isLocal && !isAdmin()) { toast('仅管理员可运行本地插件', 'error'); return; }
+    if (!isLocal) {
+      try {
+        const results = await Promise.all([api('/hosts'), api('/groups')]);
+        pluginState.hosts = (results[0].items || []).filter(function (h) { return (h.protocol || 'ssh') !== 'rdp'; });
+        pluginState.groups = results[1].items || [];
+      } catch (err) {
+        toast((err && err.message) || '加载主机列表失败', 'error');
+        return;
+      }
+    }
+    const fields = action.fields || [];
+    const fieldsHtml = fields.length
+      ? '<div class="plugin-form-grid">' + fields.map(function (f) {
+          const id = 'plugin-field-' + f.key;
+          let control;
+          if (f.type === 'select') {
+            control = '<select class="input" name="' + esc(f.key) + '" id="' + id + '">' + (f.options || []).map(function (opt) {
+              return '<option value="' + esc(opt) + '"' + ((f.default || '') === opt ? ' selected' : '') + '>' + esc(opt) + '</option>';
+            }).join('') + '</select>';
+          } else {
+            control = '<input class="input" name="' + esc(f.key) + '" id="' + id + '" value="' + esc(f.default || '') + '" placeholder="' + esc(f.placeholder || '') + '" autocomplete="off">';
+          }
+          return '<div class="field"><label' + (f.required ? ' class="required"' : '') + ' for="' + id + '">' + esc(f.label || f.key) + '</label>' + control + '</div>';
+        }).join('') + '</div>'
+      : '';
+    const pickerHtml = isLocal ? '' : '<div class="plugin-target">' +
+      '<div class="plugin-section-title">目标主机 <span class="muted">（仅 SSH 主机，自动按跳板路由连接）</span></div>' +
+      '<div class="pick-toolbar">' +
+        '<span class="muted" id="plugin-selected-count">已选 0 台</span><div class="spacer"></div>' +
+        '<select class="input input-sm" id="plugin-group-filter" style="width:160px"><option value="">全部分组</option>' +
+          flattenGroups(pluginState.groups).map(function (g) { return '<option value="' + esc(g.name) + '">' + esc(groupOptionLabel(g)) + '</option>'; }).join('') +
+        '</select>' +
+        '<button class="btn ghost sm" type="button" id="plugin-select-all">全选当前</button>' +
+        '<button class="btn ghost sm" type="button" id="plugin-clear-all">清空</button>' +
+      '</div>' +
+      '<div class="pick-list plugin-pick-list" id="plugin-pick-list"></div>' +
+    '</div>';
+    const body = '<form id="plugin-run-form" autocomplete="off">' +
+      '<div class="plugin-run-head">' +
+        '<span class="plugin-card-icon ' + (isLocal ? 'local' : 'remote') + '">' + (I[plugin.icon] || I.puzzle) + '</span>' +
+        '<div><div class="plugin-run-title">' + esc(plugin.name) + ' / ' + esc(action.name) + '</div>' +
+          '<div class="muted">' + esc(action.description || (isLocal ? '在平台服务器执行本地脚本' : '在所选主机上通过 SSH 执行命令')) + '</div></div>' +
+      '</div>' +
+      '<div class="plugin-run-tip">' + I.clock + '<span>单次执行超时：' + (action.timeout_seconds || 60) + ' 秒' + (isLocal ? ' · 本地脚本以平台服务进程身份运行，请确认脚本来源可信' : '') + '</span></div>' +
+      fieldsHtml +
+      pickerHtml +
+    '</form>';
+    const selected = new Set();
+    const modal = openModal({
+      title: '运行插件',
+      body: body,
+      okText: '开始执行',
+      cancelText: '取消',
+      wide: true,
+      onOk: async function () {
+        const form = $('#plugin-run-form');
+        if (!form) return false;
+        const fd = new FormData(form);
+        const params = {};
+        for (const f of fields) {
+          const raw = fd.get(f.key);
+          const val = raw == null ? '' : String(raw);
+          if (f.required && !val.trim()) { toast('请填写「' + (f.label || f.key) + '」', 'error'); return false; }
+          params[f.key] = val;
+        }
+        const payload = { action_id: action.id, params: params };
+        if (!isLocal) {
+          const hostIds = Array.from(form.querySelectorAll('#plugin-pick-list input[type=checkbox]:checked')).map(function (c) { return Number(c.dataset.hostId); });
+          if (!hostIds.length) { toast('请至少选择一台目标主机', 'error'); return false; }
+          payload.host_ids = hostIds;
+        }
+        const okBtn = modal.el.querySelector('[data-modal-ok]');
+        if (okBtn) { okBtn.disabled = true; okBtn.innerHTML = '<span class="spinner sm"></span>执行中…'; }
+        try {
+          const run = await api('/plugins/' + plugin.id + '/run', { method: 'POST', body: payload });
+          pluginState.lastRun = run;
+          toast(run.status === 'success' ? '插件执行成功' : (run.status === 'partial' ? '插件部分执行成功' : '插件执行失败'), run.status === 'success' ? 'success' : (run.status === 'partial' ? 'info' : 'error'));
+          await reloadPluginsData();
+          renderPluginsPage($('#content'));
+          const content = $('#content');
+          if (content) content.scrollTop = 0;
+          return true;
+        } catch (err) {
+          if (okBtn) { okBtn.disabled = false; okBtn.innerHTML = '开始执行'; }
+          throw err;
+        }
+      }
+    });
+    if (!isLocal) {
+      const groupSel = modal.el.querySelector('#plugin-group-filter');
+      const pickList = modal.el.querySelector('#plugin-pick-list');
+      const updateCount = function () {
+        const el = modal.el.querySelector('#plugin-selected-count');
+        if (el) el.textContent = '已选 ' + selected.size + ' 台';
+      };
+      const currentList = function () {
+        const set = groupSel && groupSel.value ? descendantGroupSet(pluginState.groups, groupSel.value) : null;
+        return pluginState.hosts.filter(function (h) { return !set || set.has(h.group_name || '默认分组'); });
+      };
+      const renderList = function () {
+        if (!pickList) return;
+        const list = currentList();
+        if (!list.length) {
+          pickList.innerHTML = '<div class="plugin-pick-empty">当前分组没有可用的 SSH 主机</div>';
+          updateCount();
+          return;
+        }
+        pickList.innerHTML = list.map(function (h) {
+          return '<label class="pick-row">' +
+            '<input type="checkbox" data-host-id="' + h.id + '"' + (selected.has(h.id) ? ' checked' : '') + '>' +
+            '<span class="dot ' + esc(h.status || 'unknown') + '"></span>' +
+            '<span class="pick-name">' + esc(h.name) + '</span>' +
+            '<span class="mono muted pick-ip">' + esc(h.ip) + ':' + (h.port || 22) + '</span>' +
+            '<span class="tag">' + esc(h.group_name || '未分组') + '</span>' +
+          '</label>';
+        }).join('');
+        updateCount();
+      };
+      if (groupSel) groupSel.addEventListener('change', renderList);
+      if (pickList) {
+        pickList.addEventListener('change', function (e) {
+          const cb = e.target.closest('input[type=checkbox][data-host-id]');
+          if (!cb) return;
+          const id = Number(cb.dataset.hostId);
+          if (cb.checked) selected.add(id); else selected.delete(id);
+          updateCount();
+        });
+      }
+      const selAll = modal.el.querySelector('#plugin-select-all');
+      if (selAll) selAll.addEventListener('click', function () {
+        currentList().forEach(function (h) { selected.add(h.id); });
+        renderList();
+      });
+      const clearAll = modal.el.querySelector('#plugin-clear-all');
+      if (clearAll) clearAll.addEventListener('click', function () { selected.clear(); renderList(); });
+      renderList();
+    }
+  }
+
+  function showPluginUploadModal() {
+    if (!isAdmin()) return;
+    const body =
+      '<form id="plugin-upload-form" autocomplete="off">' +
+        '<div class="plugin-upload-box">' +
+          '<label class="plugin-upload-label" for="plugin-upload-input">' +
+            '<span class="plugin-upload-icon">' + I.upload + '</span>' +
+            '<div><strong>选择插件包文件</strong><span>支持 .zip（根目录包含 plugin.json 及可选脚本）或仅包含远程动作的 .json 清单，最大 20 MiB</span></div>' +
+          '</label>' +
+          '<input type="file" id="plugin-upload-input" name="file" accept=".zip,.json,application/zip,application/json" hidden>' +
+          '<div class="plugin-upload-file" id="plugin-upload-file">尚未选择文件</div>' +
+        '</div>' +
+        '<div class="plugin-upload-hint">' + I.info +
+          '<div>安装或升级会按清单中的 <code class="inline-code">id</code> 覆盖同名插件；上传后默认启用，可在插件卡片中停用或卸载。本地脚本插件会以平台服务进程身份在服务器上运行，请确认插件来源可信。</div>' +
+        '</div>' +
+      '</form>';
+    const modal = openModal({
+      title: '上传插件',
+      body: body,
+      okText: '安装插件',
+      cancelText: '取消',
+      wide: true,
+      onOk: async function () {
+        const input = $('#plugin-upload-input');
+        if (!input || !input.files || !input.files.length) { toast('请先选择插件包文件', 'error'); return false; }
+        const file = input.files[0];
+        if (file.size > 20 * 1024 * 1024) { toast('插件包不能超过 20 MiB', 'error'); return false; }
+        const fd = new FormData();
+        fd.append('file', file);
+        const res = await fetch('/api/plugins', {
+          method: 'POST',
+          headers: state.token ? { Authorization: 'Bearer ' + state.token } : {},
+          body: fd
+        });
+        let data = {};
+        try { data = await res.json(); } catch (e) { data = {}; }
+        if (!res.ok) throw new Error(data.error || ('上传失败（HTTP ' + res.status + '）'));
+        toast('插件「' + (data.name || '') + '」已安装');
+        await reloadPluginsData();
+        renderPluginsPage($('#content'));
+        return true;
+      }
+    });
+    const input = modal.el.querySelector('#plugin-upload-input');
+    const fileEl = modal.el.querySelector('#plugin-upload-file');
+    if (input) {
+      input.addEventListener('change', function () {
+        if (fileEl) fileEl.textContent = input.files && input.files.length
+          ? (input.files[0].name + ' · ' + sftpFmtSize(input.files[0].size))
+          : '尚未选择文件';
+      });
+    }
+  }
+
+  function showPluginHelpModal() {
+    const remoteSample = JSON.stringify({
+      id: 'disk-check',
+      name: '磁盘巡检',
+      version: '1.0.0',
+      description: '检查 Linux 主机磁盘占用',
+      author: 'ops',
+      icon: 'activity',
+      type: 'remote',
+      actions: [
+        {
+          id: 'df',
+          name: '查看磁盘',
+          description: '执行 df -h 查看挂载点使用率',
+          command: 'df -h {{path}}',
+          timeout_seconds: 30,
+          fields: [
+            { key: 'path', label: '挂载点或目录', default: '/', required: true }
+          ]
+        }
+      ]
+    }, null, 2);
+    const localSample = JSON.stringify({
+      id: 'local-check',
+      name: '本地检查脚本',
+      version: '1.0.0',
+      description: '在平台服务器执行插件包内的脚本',
+      type: 'local',
+      actions: [
+        {
+          id: 'run',
+          name: '执行检查',
+          entry: 'bin/check.sh',
+          args: ['{{target}}'],
+          timeout_seconds: 30,
+          fields: [{ key: 'target', label: '检查目标', default: 'all' }]
+        }
+      ]
+    }, null, 2);
+    openModal({
+      title: '插件格式说明',
+      hideOk: true,
+      cancelText: '关闭',
+      xwide: true,
+      body: '<div class="plugin-help">' +
+        '<div class="plugin-help-section">' +
+          '<h4>远程插件（type: remote）</h4>' +
+          '<p>动作定义 <code class="inline-code">command</code>，在所选 SSH 主机上执行（自动走跳板路由，RDP 主机不可选）。命令中使用 <code class="inline-code">{{参数key}}</code> 引用输入参数，平台会自动做 Shell 转义，无需自行加引号；超时时间 1-300 秒。</p>' +
+          '<pre class="plugin-code">' + esc(remoteSample) + '</pre>' +
+          '<p>仅需远程动作时可直接上传上述 <code class="inline-code">.json</code> 清单，或打包为 ZIP（根目录放 <code class="inline-code">plugin.json</code>）。</p>' +
+        '</div>' +
+        '<div class="plugin-help-section">' +
+          '<h4>本地脚本插件（type: local）</h4>' +
+          '<p>将清单与入口脚本 / 二进制打包为 <code class="inline-code">.zip</code> 上传（入口需在包内，如 <code class="inline-code">bin/check.sh</code>，需带 shebang）。平台以参数形式执行入口文件，不经过 Shell；参数通过 <code class="inline-code">args</code> 传入，同时提供环境变量 <code class="inline-code">PLUGIN_PARAMS</code>（JSON）、<code class="inline-code">PLUGIN_PARAM_&lt;KEY&gt;</code> 以及标准输入 JSON。仅管理员可执行本地插件。</p>' +
+          '<pre class="plugin-code">' + esc(localSample) + '</pre>' +
+        '</div>' +
+        '<div class="plugin-help-section">' +
+          '<h4>插件包约定</h4>' +
+          '<ul>' +
+            '<li>插件 <code class="inline-code">id</code>：小写字母开头，仅含小写字母、数字、<code class="inline-code">-</code>、<code class="inline-code">_</code>，长度 2-49；同 id 上传即升级。</li>' +
+            '<li>动作 <code class="inline-code">id</code> 唯一；参数 <code class="inline-code">key</code> 仅支持字母、数字、下划线；下拉参数使用 <code class="inline-code">type: "select"</code> 与 <code class="inline-code">options</code>。</li>' +
+            '<li>ZIP 不允许符号链接与路径穿越；最多 200 个文件、解压后不超过 50 MiB；插件文件保存在数据目录的 <code class="inline-code">plugins/&lt;id&gt;/</code> 下。</li>' +
+            '<li>远程插件动作运行结果按主机展示，历史记录保存在「最近运行记录」中；本地插件同样记录输出与退出码。</li>' +
+          '</ul>' +
+        '</div>' +
+      '</div>'
+    });
+  }
+
   /* ============================== 页面注册与启动 ============================== */
 
   const PAGES = {
     dashboard: { title: '工作台', sub: '平台运行概览与最近动态', nav: 'dashboard', render: renderDashboard },
     hosts: { title: '主机资产', sub: '维护被管理主机的连接信息与分组', nav: 'hosts', render: renderHosts },
+    accounts: { title: '资产账号', sub: '集中管理可复用的主机登录账号与凭据', nav: 'accounts', render: renderAccounts },
     jumproutes: { title: '跳板路由', sub: '按主机、分组或网段为 SSH 连接配置跳板机路由', nav: 'jumproutes', render: renderJumpRoutes },
     terminal: { title: 'Web 终端', sub: '通过浏览器直接连接主机 SSH 交互终端', nav: 'terminal', render: renderTerminal, writeOnly: true },
     rdp: { title: 'RDP 远程桌面', sub: '在浏览器中远程连接 Windows 主机桌面', nav: 'rdp', render: renderRdp, writeOnly: true },
     deploy: { title: '一键部署', sub: '通过可复用模板在主机上按步骤一键执行部署', nav: 'deploy', render: renderDeploy },
     exec: { title: '批量执行', sub: '选择多台主机并发执行 Shell 命令', nav: 'exec', render: renderExec },
     cron: { title: '定时任务', sub: '按 Cron 表达式周期性执行命令', nav: 'cron', render: renderCron },
-    records: { title: '操作记录', sub: '记录 Web 终端连接服务器后的操作命令与返回内容', nav: 'records', render: renderRecords },
+    plugins: { title: '插件中心', sub: '按需安装插件，扩展平台运维能力', nav: 'plugins', render: renderPlugins },
+    records: { title: '操作记录', sub: '记录 Web 终端命令与返回内容、RDP 远程桌面会话与画面录像', nav: 'records', render: renderRecords },
     audits: { title: '审计日志', sub: '记录登录与关键操作，便于追溯', nav: 'audits', render: renderAudits },
     users: { title: '用户管理', sub: '管理平台账号与角色权限', nav: 'users', render: renderUsers, adminOnly: true },
     settings: { title: '系统设置', sub: '配置平台运行参数', nav: 'settings', render: renderSettings, adminOnly: true }

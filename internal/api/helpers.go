@@ -22,6 +22,7 @@ type handler struct {
 	exec   *service.ExecService
 	deploy *service.DeployService
 	sched  *service.Scheduler
+	plugin *service.PluginService
 }
 
 func fail(c *gin.Context, code int, msg string) {

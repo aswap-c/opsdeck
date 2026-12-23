@@ -28,10 +28,13 @@ func Init(cfg *config.Config) (*gorm.DB, error) {
 		sqlDB.SetMaxOpenConns(1)
 	}
 
-	if err := db.AutoMigrate(&model.User{}, &model.Host{}, &model.HostGroup{}, &model.JumpRoute{}, &model.Execution{}, &model.CronTask{}, &model.DeployTemplate{}, &model.DeployTemplateFile{}, &model.DeployRun{}, &model.TerminalSession{}, &model.SystemSetting{}, &model.AuditLog{}); err != nil {
+	if err := db.AutoMigrate(&model.User{}, &model.AssetAccount{}, &model.Host{}, &model.HostGroup{}, &model.JumpRoute{}, &model.Execution{}, &model.CronTask{}, &model.DeployTemplate{}, &model.DeployTemplateFile{}, &model.DeployRun{}, &model.TerminalSession{}, &model.RdpVideoChunk{}, &model.SystemSetting{}, &model.Plugin{}, &model.PluginRun{}, &model.AuditLog{}); err != nil {
 		return nil, err
 	}
 	if err := normalizeHostProtocols(db); err != nil {
+		return nil, err
+	}
+	if err := normalizeSessionProtocols(db); err != nil {
 		return nil, err
 	}
 	if err := syncHostGroups(db); err != nil {
@@ -50,6 +53,11 @@ func Init(cfg *config.Config) (*gorm.DB, error) {
 // normalizeHostProtocols 为旧数据补齐连接协议（默认 ssh）。
 func normalizeHostProtocols(db *gorm.DB) error {
 	return db.Model(&model.Host{}).Where("protocol IS NULL OR protocol = ''").UpdateColumn("protocol", model.ProtocolSSH).Error
+}
+
+// normalizeSessionProtocols 为旧操作记录补齐协议（默认 ssh）。
+func normalizeSessionProtocols(db *gorm.DB) error {
+	return db.Model(&model.TerminalSession{}).Where("protocol IS NULL OR protocol = ''").UpdateColumn("protocol", model.ProtocolSSH).Error
 }
 
 // syncHostGroups 将已有主机上使用的分组名同步进 host_groups 表，兼容旧数据。

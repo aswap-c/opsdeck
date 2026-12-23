@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 
 	"opsplatform/internal/model"
 )
@@ -26,6 +27,9 @@ func (h *handler) listTerminalSessions(c *gin.Context) {
 	}
 	if status := strings.TrimSpace(c.Query("status")); status != "" {
 		q = q.Where("status = ?", status)
+	}
+	if protocol := strings.TrimSpace(c.Query("protocol")); protocol != "" {
+		q = q.Where("protocol = ?", protocol)
 	}
 	var total int64
 	if err := q.Count(&total).Error; err != nil {
@@ -84,10 +88,22 @@ func (h *handler) deleteTerminalSession(c *gin.Context) {
 		fail(c, http.StatusBadRequest, "会话仍在进行中，结束后才能删除记录")
 		return
 	}
-	if err := h.db.Delete(&sess).Error; err != nil {
+	err = h.db.Transaction(func(tx *gorm.DB) error {
+		if tx.Migrator().HasTable(&model.RdpVideoChunk{}) {
+			if err := tx.Where("session_id = ?", sess.ID).Delete(&model.RdpVideoChunk{}).Error; err != nil {
+				return err
+			}
+		}
+		return tx.Delete(&sess).Error
+	})
+	if err != nil {
 		fail(c, http.StatusInternalServerError, "删除操作记录失败")
 		return
 	}
-	writeAudit(c, h.db, "删除操作记录", fmt.Sprintf("会话 #%d", sess.ID), fmt.Sprintf("主机：%s，操作人：%s，命令 %d 条", sess.HostName, sess.Operator, sess.CommandCount))
+	if sess.Protocol == model.ProtocolRDP {
+		writeAudit(c, h.db, "删除操作记录", fmt.Sprintf("RDP 会话 #%d", sess.ID), fmt.Sprintf("主机：%s，操作人：%s，录像 %d 字节", sess.HostName, sess.Operator, sess.VideoSize))
+	} else {
+		writeAudit(c, h.db, "删除操作记录", fmt.Sprintf("会话 #%d", sess.ID), fmt.Sprintf("主机：%s，操作人：%s，命令 %d 条", sess.HostName, sess.Operator, sess.CommandCount))
+	}
 	c.JSON(http.StatusOK, gin.H{"message": "操作记录已删除"})
 }

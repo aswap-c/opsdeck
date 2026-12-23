@@ -1,0 +1,35 @@
+{
+  "id": "disk-check",
+  "name": "磁盘巡检",
+  "version": "1.0.0",
+  "description": "检查 Linux 主机磁盘占用情况，支持查看全部磁盘或指定目录占用。",
+  "author": "ops",
+  "icon": "activity",
+  "type": "remote",
+  "actions": [
+    {
+      "id": "df",
+      "name": "查看磁盘",
+      "description": "执行 df -h 查看磁盘使用情况",
+      "command": "df -h",
+      "timeout_seconds": 30,
+      "fields": []
+    },
+    {
+      "id": "usage",
+      "name": "检查指定目录",
+      "description": "查看指定目录占用大小",
+      "command": "du -sh {{path}}",
+      "timeout_seconds": 60,
+      "fields": [
+        {
+          "key": "path",
+          "label": "目录路径",
+          "default": "/",
+          "required": true,
+          "placeholder": "例如 /var/log"
+        }
+      ]
+    }
+  ]
+}

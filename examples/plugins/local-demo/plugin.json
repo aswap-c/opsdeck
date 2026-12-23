@@ -1,0 +1,28 @@
+{
+  "id": "local-demo",
+  "name": "本地演示插件",
+  "version": "1.0.0",
+  "description": "在平台服务器执行插件包内的本地脚本，演示本地脚本插件能力。",
+  "author": "OpsDeck",
+  "icon": "rocket",
+  "type": "local",
+  "actions": [
+    {
+      "id": "hello",
+      "name": "打招呼",
+      "description": "输出问候语与传入的参数 JSON",
+      "entry": "bin/hello.sh",
+      "args": ["{{name}}"],
+      "timeout_seconds": 15,
+      "fields": [
+        {
+          "key": "name",
+          "label": "对象名称",
+          "default": "OpsDeck",
+          "required": true,
+          "placeholder": "例如 OpsDeck"
+        }
+      ]
+    }
+  ]
+}

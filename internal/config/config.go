@@ -11,6 +11,7 @@ import (
 type Config struct {
 	Addr          string
 	DBPath        string
+	PluginDir     string
 	JWTSecret     string
 	SecretKey     []byte
 	AdminPassword string
@@ -31,12 +32,22 @@ func Load() *Config {
 	}
 	_ = os.MkdirAll(filepath.Dir(dbPath), 0o755)
 
+	pluginDir := env("OPS_PLUGIN_DIR", "")
+	if pluginDir == "" {
+		pluginDir = filepath.Join(filepath.Dir(dbPath), "plugins")
+	}
+	if abs, err := filepath.Abs(pluginDir); err == nil {
+		pluginDir = abs
+	}
+	_ = os.MkdirAll(pluginDir, 0o755)
+
 	secretKey := env("OPS_SECRET_KEY", "opsdeck-dev-encrypt-key-change-me")
 	sum := sha256.Sum256([]byte(secretKey))
 
 	return &Config{
 		Addr:          addr,
 		DBPath:        dbPath,
+		PluginDir:     pluginDir,
 		JWTSecret:     env("OPS_JWT_SECRET", "opsdeck-dev-jwt-secret-change-me"),
 		SecretKey:     sum[:],
 		AdminPassword: env("OPS_ADMIN_PASSWORD", "admin123"),

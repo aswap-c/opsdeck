@@ -73,7 +73,24 @@ type User struct {
 	UpdatedAt   time.Time `json:"updated_at"`
 }
 
+// AssetAccount 可复用的资产登录账号（登录用户 + 密码/私钥），可被多台主机引用。
+// 凭据使用 AES-GCM 加密后落库；主机绑定账号后连接时以账号中的凭据为准。
+type AssetAccount struct {
+	ID         uint      `gorm:"primaryKey" json:"id"`
+	Name       string    `gorm:"uniqueIndex;size:128;not null" json:"name"`
+	Username   string    `gorm:"size:64;not null" json:"username"`
+	AuthType   string    `gorm:"size:16;default:password" json:"auth_type"`
+	Password   string    `gorm:"type:text" json:"-"`
+	PrivateKey string    `gorm:"type:text" json:"-"`
+	Remark     string    `gorm:"size:255" json:"remark"`
+	HostCount  int64     `gorm:"-" json:"host_count"`
+	HasSecret  bool      `gorm:"-" json:"has_secret"`
+	CreatedAt  time.Time `json:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
+}
+
 // Host 被管理的主机资产。登录密码/私钥使用 AES-GCM 加密后落库。
+// 当 AccountID 指向资产账号时，连接使用该账号的登录用户、认证方式与凭据，主机自身凭据字段为空。
 type Host struct {
 	ID            uint       `gorm:"primaryKey" json:"id"`
 	Name          string     `gorm:"size:128;not null" json:"name"`
@@ -84,6 +101,8 @@ type Host struct {
 	AuthType      string     `gorm:"size:16;default:password" json:"auth_type"`
 	Password      string     `gorm:"type:text" json:"-"`
 	PrivateKey    string     `gorm:"type:text" json:"-"`
+	AccountID     *uint      `gorm:"index" json:"account_id"`
+	AccountName   string     `gorm:"-" json:"account_name"`
 	JumpHostID    *uint      `gorm:"index" json:"-"`
 	JumpHostName  string     `gorm:"-" json:"jump_host_name"`
 	JumpRouteName string     `gorm:"-" json:"jump_route_name"`
@@ -288,9 +307,11 @@ type TerminalCommand struct {
 	Command string    `json:"command"`
 }
 
-// TerminalSession 是一次 Web 终端连接会话的操作与返回记录。
+// TerminalSession 是一次连接会话的操作记录。
+// Protocol 为 ssh 时记录 Web 终端的命令与输出；为 rdp 时记录远程桌面会话元数据与录像。
 type TerminalSession struct {
 	ID           uint       `gorm:"primaryKey" json:"id"`
+	Protocol     string     `gorm:"size:16;default:'ssh';index" json:"protocol"`
 	HostID       uint       `gorm:"index" json:"host_id"`
 	HostName     string     `gorm:"size:128" json:"host_name"`
 	IP           string     `gorm:"size:128" json:"ip"`
@@ -304,6 +325,24 @@ type TerminalSession struct {
 	StartedAt    time.Time  `json:"started_at"`
 	EndedAt      *time.Time `json:"ended_at"`
 	CreatedAt    time.Time  `json:"created_at"`
+	// 以下字段仅用于 RDP 远程桌面会话。
+	Resolution       string `gorm:"size:32" json:"resolution"`
+	VideoMime        string `gorm:"size:64" json:"video_mime"`
+	VideoSize        int64  `json:"video_size"`
+	VideoTruncated   bool   `json:"video_truncated"`
+	DisconnectReason string `gorm:"size:255" json:"disconnect_reason"`
+	// SessionRef 是前端为 RDP 会话生成的唯一标识，用于代理连接结束时兜底结束记录。
+	SessionRef string `gorm:"size:64;index" json:"-"`
+}
+
+// RdpVideoChunk 是一次 RDP 会话录像的一个分片，按 seq 顺序拼接后为完整 WebM/MP4 视频。
+type RdpVideoChunk struct {
+	ID        uint      `gorm:"primaryKey" json:"id"`
+	SessionID uint      `gorm:"index;uniqueIndex:idx_rdp_chunk_session_seq" json:"session_id"`
+	Seq       int       `gorm:"uniqueIndex:idx_rdp_chunk_session_seq" json:"seq"`
+	Size      int       `json:"size"`
+	Data      []byte    `gorm:"type:blob" json:"-"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 // SystemSetting 系统设置键值对。
@@ -322,4 +361,45 @@ type AuditLog struct {
 	Detail    string    `gorm:"type:text" json:"detail"`
 	IP        string    `gorm:"size:64" json:"ip"`
 	CreatedAt time.Time `json:"created_at"`
+}
+
+// 插件类型。
+const (
+	PluginTypeRemote = "remote"
+	PluginTypeLocal  = "local"
+)
+
+// Plugin 已安装的扩展插件。ManifestJSON 保存规范化后的 plugin.json 清单。
+type Plugin struct {
+	ID           uint      `gorm:"primaryKey" json:"id"`
+	Key          string    `gorm:"uniqueIndex;size:64;not null" json:"key"`
+	Name         string    `gorm:"size:128;not null" json:"name"`
+	Version      string    `gorm:"size:32" json:"version"`
+	Description  string    `gorm:"size:500" json:"description"`
+	Author       string    `gorm:"size:128" json:"author"`
+	Icon         string    `gorm:"size:32" json:"icon"`
+	Type         string    `gorm:"size:16;not null;default:remote" json:"type"`
+	ManifestJSON string    `gorm:"type:text" json:"-"`
+	Enabled      bool      `gorm:"default:true" json:"enabled"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
+}
+
+// PluginRun 插件动作的一次执行记录。
+type PluginRun struct {
+	ID           uint       `gorm:"primaryKey" json:"id"`
+	PluginID     uint       `gorm:"index" json:"plugin_id"`
+	PluginKey    string     `gorm:"size:64;index" json:"plugin_key"`
+	PluginName   string     `gorm:"size:128" json:"plugin_name"`
+	ActionID     string     `gorm:"size:64" json:"action_id"`
+	ActionName   string     `gorm:"size:128" json:"action_name"`
+	Operator     string     `gorm:"size:64;index" json:"operator"`
+	ParamsJSON   string     `gorm:"type:text" json:"-"`
+	Status       string     `gorm:"size:16;index" json:"status"`
+	HostCount    int        `json:"host_count"`
+	SuccessCount int        `json:"success_count"`
+	ResultsJSON  string     `gorm:"type:text" json:"-"`
+	StartedAt    time.Time  `json:"started_at"`
+	EndedAt      *time.Time `json:"ended_at"`
+	CreatedAt    time.Time  `json:"created_at"`
 }

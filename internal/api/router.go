@@ -22,7 +22,8 @@ func NewRouter(cfg *config.Config, db *gorm.DB, execSvc *service.ExecService, de
 	r := gin.New()
 	r.Use(gin.Recovery())
 
-	h := &handler{cfg: cfg, db: db, dialer: service.NewHostDialer(db, cfg.SecretKey), exec: execSvc, deploy: deploySvc, sched: sched}
+	dialer := service.NewHostDialer(db, cfg.SecretKey)
+	h := &handler{cfg: cfg, db: db, dialer: dialer, exec: execSvc, deploy: deploySvc, sched: sched, plugin: service.NewPluginService(db, dialer, cfg.PluginDir)}
 
 	r.GET("/api/health", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"status": "ok", "time": time.Now()})
@@ -37,6 +38,7 @@ func NewRouter(cfg *config.Config, db *gorm.DB, execSvc *service.ExecService, de
 
 		api.GET("/hosts", h.listHosts)
 		api.GET("/hosts/:id", h.getHost)
+		api.GET("/accounts", h.listAccounts)
 		api.GET("/groups", h.getGroups)
 		api.GET("/jump-routes", h.listJumpRoutes)
 
@@ -47,15 +49,22 @@ func NewRouter(cfg *config.Config, db *gorm.DB, execSvc *service.ExecService, de
 		api.GET("/dashboard/summary", h.dashboard)
 		api.GET("/terminal-sessions", h.listTerminalSessions)
 		api.GET("/terminal-sessions/:id", h.getTerminalSession)
+		api.GET("/rdp-sessions/:id/video", h.getRdpSessionVideo)
 		api.GET("/deploy/templates", h.listDeployTemplates)
 		api.GET("/deploy/runs", h.listDeployRuns)
 		api.GET("/deploy/runs/:id", h.getDeployRun)
+		api.GET("/plugins", h.listPlugins)
+		api.GET("/plugins/runs", h.listPluginRuns)
+		api.GET("/plugins/runs/:id", h.getPluginRun)
 
 		write := api.Group("")
 		write.Use(middleware.RequireRole(model.RoleAdmin, model.RoleOperator))
 		{
 			write.GET("/terminal", h.terminal)
 			write.DELETE("/terminal-sessions/:id", h.deleteTerminalSession)
+			write.POST("/rdp-sessions", h.createRdpSession)
+			write.POST("/rdp-sessions/:id/chunks", h.uploadRdpChunk)
+			write.POST("/rdp-sessions/:id/finish", h.finishRdpSession)
 			write.GET("/sftp/list", h.sftpList)
 			write.GET("/sftp/download", h.sftpDownload)
 			write.POST("/sftp/upload", h.sftpUpload)
@@ -68,6 +77,9 @@ func NewRouter(cfg *config.Config, db *gorm.DB, execSvc *service.ExecService, de
 			write.POST("/deploy/runs", h.startDeployRun)
 			write.DELETE("/deploy/runs/:id", h.deleteDeployRun)
 			write.POST("/hosts", h.createHost)
+			write.POST("/accounts", h.createAccount)
+			write.PUT("/accounts/:id", h.updateAccount)
+			write.DELETE("/accounts/:id", h.deleteAccount)
 			write.POST("/host-check", h.checkHost)
 			write.POST("/groups", h.createGroup)
 			write.DELETE("/groups/:id", h.deleteGroup)
@@ -87,6 +99,15 @@ func NewRouter(cfg *config.Config, db *gorm.DB, execSvc *service.ExecService, de
 			write.PUT("/cron/:id", h.updateCron)
 			write.DELETE("/cron/:id", h.deleteCron)
 			write.POST("/cron/:id/run", h.runCronNow)
+			write.POST("/plugins/:id/run", h.runPlugin)
+		}
+
+		pluginAdmin := api.Group("/plugins")
+		pluginAdmin.Use(middleware.RequireRole(model.RoleAdmin))
+		{
+			pluginAdmin.POST("", h.uploadPlugin)
+			pluginAdmin.PUT("/:id", h.updatePlugin)
+			pluginAdmin.DELETE("/:id", h.deletePlugin)
 		}
 
 		admin := api.Group("/users")

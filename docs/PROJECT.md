@@ -8,12 +8,13 @@
 OpsDeck 是一个单二进制、开箱即用的轻量运维平台，面向中小规模服务器与 Windows 虚拟机的日常运维场景，提供：
 
 - 主机资产（CMDB）与多级分组管理
+- 资产账号管理（可复用的主机登录账号与凭据）
 - SSH Web 终端、多会话标签页与终端操作记录
 - 浏览器内 RDP 远程 Windows 桌面（内置 IronRDP WASM 客户端）
 - 一键部署（Shell 多步骤模板、Docker Compose 模板与挂载管理）
 - 批量 SSH 执行、定时任务
 - SSH 跳板路由（类 ProxyJump，按主机 / 分组 / 网段匹配）
-- 主机在线监测、工作台、审计日志、多角色用户管理、系统设置
+- 主机在线监测、工作台、审计日志、多角色用户管理、系统设置、插件中心（按需安装扩展插件）
 
 设计目标：
 
@@ -26,10 +27,11 @@ OpsDeck 是一个单二进制、开箱即用的轻量运维平台，面向中小
 
 | 模块 | 说明 |
 | --- | --- |
-| 主机资产 | 按分组层级展示主机；支持多级子分组（最多 5 级）、折叠分组、分组内添加主机、分组删除与主机迁移；支持 SSH / RDP 两种协议；SSH 支持密码 / 私钥认证，RDP 使用 Windows 账户密码；凭据 AES-256-GCM 加密存储；支持新增弹窗内测试连接及主机列表一键测试 |
+| 主机资产 | 按分组层级展示主机；支持多级子分组（最多 5 级）、折叠分组、分组内添加主机、分组删除与主机迁移；支持 SSH / RDP 两种协议；SSH 支持密码 / 私钥认证，RDP 使用 Windows 账户密码；凭据 AES-256-GCM 加密存储；支持新增弹窗内测试连接及主机列表一键测试：SSH 走完整登录认证，RDP 通过 NLA/CredSSP（NTLMv2）验证 Windows 账号密码，失败、密码错误或服务器未启用 NLA 都会明确提示 |
+| 资产账号 | 集中管理可复用的主机登录账号（账号名称、登录用户、密码 / SSH 私钥、备注）；凭据 AES-256-GCM 加密、页面不回显；主机新增 / 编辑时可绑定资产账号，登录用户与凭据由账号统一提供，支持一账号多主机复用；修改账号后引用主机自动使用最新凭据；显示引用主机数，被引用账号不可删除；RDP 主机只能绑定密码认证账号；写操作记入审计 |
 | 跳板路由 | 按主机、分组（含子分组）或 IP/CIDR 网段指定跳板机；优先级：主机 > 分组（子分组优先，沿父级继承）> 网段（最长前缀优先）；跳板机本身支持递归跳板（最多 5 级），保存时校验循环引用与层级；仅作用于 SSH 类功能 |
 | Web 终端 | 基于 xterm.js + WebSocket + SSH PTY；左侧主机目录树（仅 SSH 主机，按分组层级、可折叠 / 搜索 / 刷新），点击主机直接连接，支持多主机标签页同时会话；窗口大小同步；终端页内置 SFTP 文件传输（目录浏览、上传多选、下载，单文件上限 1 GiB） |
-| 操作记录 | 记录 Web 终端会话的主机、登录用户、平台操作人、起止时间、逐行命令与完整终端输出（含 ANSI 流）；支持列表搜索、详情查看、xterm 只读回放与删除；单会话输出最多保留 1 MiB；保存期限可配置并自动清理 |
+| 操作记录 | 记录 Web 终端与 RDP 远程桌面会话。Web 终端记录主机、登录用户、平台操作人、起止时间、逐行命令与完整终端输出（含 ANSI 流），支持 xterm 只读回放，单会话输出最多 1 MiB；RDP 记录主机、Windows 用户、平台操作人、起止时间、时长、分辨率、断开原因与浏览器内录制的桌面画面（分片存储，支持视频回放，单会话录像上限 512 MiB）；支持按协议筛选、搜索、详情查看与删除；保存期限可配置并自动清理（含录像分片） |
 | RDP 远程桌面 | 浏览器内原生 RDP（内嵌 IronRDP WASM，约 4.9 MiB）；左侧 RDP 主机目录树（仅 RDP 主机，分组层级、折叠 / 搜索 / 刷新）；点击主机自动连接；支持断开 / 重连、分辨率选择（1024×768 至 3840×2160，连接中切换失败自动重连生效）、画布等比自适应窗口、键盘 / 鼠标 / 滚轮输入；支持基于 RDP 剪贴板的文件传输（Ctrl+V 上传、Ctrl+C 下载）；通过后端 RDCleanPath WebSocket 代理转发到目标 3389 |
 | 一键部署 | 模板类型：`shell`（多步骤命令、`{{dir}}` / `{{file:相对路径}}` 占位符）与 `docker-compose`（Compose 操作、项目名、主 Compose 文件、额外参数、挂载目录 / 文件、自动生成 override 文件）；支持模板文件 / 目录上传；可设置远程部署目录；按主机或分组部署，主机并发、单机步骤顺序执行；实时轮询查看每台主机每步输出、退出码与耗时 |
 | 批量执行 | 按主机或分组筛选并勾选目标，最多 16 并发执行 Shell 命令；单条命令超时 60 秒；记录每台主机输出、退出码、耗时，支持执行历史与详情查看 |
@@ -37,6 +39,7 @@ OpsDeck 是一个单二进制、开箱即用的轻量运维平台，面向中小
 | 主机监测 | 后台每 30 秒 TCP 探测主机端口（SSH 默认 22，命中跳板路由时经跳板探测；RDP 默认 3389 直接探测），维护在线 / 离线 / 未知状态与最近在线时间 |
 | 工作台 | 主机总数 / 在线率 / 今日执行 / 定时任务统计，分组在线情况，最近执行与最近审计 |
 | 审计日志 | 记录登录成功 / 失败、主机与分组变更、跳板路由、批量执行、定时任务、部署模板与部署操作、SFTP 上传 / 下载、RDP 代理连接 / 超时、删除操作记录、系统设置修改、用户变更等；支持筛选、分页 |
+| 插件中心 | 按需上传安装扩展插件：支持 `.zip`（根目录 `plugin.json` + 可选脚本文件）或仅远程动作的 `.json`；`remote` 类型在所选 SSH 主机执行命令（支持跳板路由、参数 Shell 转义、RDP 主机不可选），`local` 类型在平台服务器执行插件包内脚本 / 二进制（仅管理员）；支持启停、同 id 升级、卸载、运行历史与结果查看；示例插件见 `examples/plugins/` |
 | 系统设置 | 仅管理员：操作记录保存时间（0-3650 天，0 = 永久保留；保存时清理 + 每小时自动清理）、会话无操作超时时间（0-1440 分钟，0 = 不限制；对 Web 终端与 RDP 桌面生效，已连接会话数秒内生效）；支持手动立即清理过期记录 |
 | 用户与角色 | `admin` 管理员 / `operator` 操作员 / `viewer` 只读成员；JWT 登录（24 小时有效）；支持修改密码、管理员用户管理 |
 
@@ -86,11 +89,11 @@ flowchart LR
 
 #### SSH 跳板路由
 
-1. `HostDialer.Dial(host)` 读取启用状态的跳板路由与分组树；
+1. `HostDialer.Dial(host)` 若主机绑定了资产账号，则先解析账号中的登录用户、认证方式与加密凭据，再读取启用状态的跳板路由与分组树；
 2. 按主机 / 分组继承链 / CIDR 最长前缀匹配跳板机；
 3. 递归解析跳板机自身路由（最多 5 级，检测循环）；
 4. 通过每一级跳板机 SSH 打开 `direct-tcpip` 通道，最终连接到目标主机 SSH 端口；
-5. 测试连接、批量执行、定时任务、Web 终端、SFTP、一键部署、主机监测统一复用 `HostDialer`。
+5. 测试连接、批量执行、定时任务、Web 终端、SFTP、一键部署、主机监测统一复用 `HostDialer`，绑定账号的主机与跳板机均自动使用账号凭据。
 
 #### Web 终端与操作记录
 
@@ -138,6 +141,7 @@ flowchart LR
 │   ├── api/                     # Gin 路由与 HTTP / WebSocket 处理器
 │   │   ├── router.go            # 路由注册、登录、内嵌静态资源服务
 │   │   ├── hosts.go             # 主机 CRUD、主机测试 / 表单连接测试、RDP 凭据接口
+│   │   ├── accounts.go          # 资产账号 CRUD（可复用登录凭据）
 │   │   ├── groups.go            # 分组新增 / 删除 / 迁移
 │   │   ├── jump_routes.go       # 跳板路由 CRUD 与校验
 │   │   ├── exec.go              # 批量执行与执行记录
@@ -145,12 +149,14 @@ flowchart LR
 │   │   ├── cron.go              # 定时任务接口
 │   │   ├── terminal.go          # WebSocket ↔ SSH PTY 桥接、空闲超时监控
 │   │   ├── terminal_sessions.go # 操作记录列表 / 详情 / 删除
+│   │   ├── rdp_records.go      # RDP 操作记录、录像分片上传与回放
 │   │   ├── rdp_proxy.go         # RDCleanPath WebSocket 代理、空闲超时
 │   │   ├── session_idle.go      # 会话无操作超时公共判断与测试钩子
 │   │   ├── sftp.go              # SFTP 列表 / 上传 / 下载
 │   │   ├── dashboard.go         # 工作台汇总
 │   │   ├── audit.go             # 审计日志
 │   │   ├── settings.go          # 系统设置 / 操作记录清理
+│   │   ├── plugins.go           # 插件中心接口（上传 / 列表 / 启停 / 卸载 / 运行 / 运行记录）
 │   │   ├── users.go             # 用户管理
 │   │   └── helpers.go           # 通用响应、审计、跳板信息填充等
 │   ├── auth/jwt.go              # JWT 签发与解析
@@ -161,14 +167,18 @@ flowchart LR
 │   ├── security/crypto.go       # AES-256-GCM 加解密
 │   └── service/
 │       ├── ssh.go               # SSH 认证、HostDialer 与跳板路由解析
+│       ├── account.go           # 资产账号凭据解析与主机账号信息填充
 │       ├── exec.go              # 并发批量执行
 │       ├── deploy.go            # 部署执行、Compose 配置 / 挂载 / override 生成
 │       ├── sftp.go              # SFTP 会话与文件操作
 │       ├── terminal_record.go   # 终端记录器、命令解析、残留会话清理
 │       ├── scheduler.go         # Cron 调度与任务执行
 │       ├── monitor.go           # 主机在线探测
+│       ├── rdp_check.go         # RDP 测试连接：X.224 / TLS / NLA（CredSSP + NTLMv2）账号密码验证
 │       ├── settings.go          # 系统设置读写、操作记录清理、会话超时读取
+│       ├── plugin.go            # 插件包解析、安装 / 卸载、远程 / 本地动作执行
 │       └── record_cleaner.go    # 操作记录定时清理
+├── examples/plugins/            # 插件示例（disk-check.json、local-demo/）
 └── web/                         # 内嵌前端
     ├── embed.go                 # //go:embed index.html app.js style.css vendor
     ├── index.html
@@ -184,7 +194,8 @@ flowchart LR
 | 表 / 模型 | 关键字段 | 说明 |
 | --- | --- | --- |
 | `users` (`User`) | `id`, `username`(unique), `password`(bcrypt), `display_name`, `role` | 平台用户；角色 admin / operator / viewer |
-| `hosts` (`Host`) | `id`, `name`, `ip`, `port`, `username`, `protocol`(ssh/rdp), `auth_type`(password/key), `password`(AES 密文), `private_key`(AES 密文), `group_name`, `tags`, `os`, `remark`, `status`, `last_seen_at` | 主机资产；`protocol` 默认 ssh；RDP 主机固定密码认证、默认端口 3389；旧数据启动时补齐 protocol |
+| `hosts` (`Host`) | `id`, `name`, `ip`, `port`, `username`, `protocol`(ssh/rdp), `auth_type`(password/key), `password`(AES 密文), `private_key`(AES 密文), `account_id`, `group_name`, `tags`, `os`, `remark`, `status`, `last_seen_at` | 主机资产；`protocol` 默认 ssh；RDP 主机固定密码认证、默认端口 3389；旧数据启动时补齐 protocol；`account_id` 指向资产账号时连接使用账号凭据（主机自身 `password` / `private_key` 为空） |
+| `asset_accounts` (`AssetAccount`) | `id`, `name`(unique), `username`, `auth_type`(password/key), `password`(AES 密文), `private_key`(AES 密文), `remark` | 可复用的资产登录账号；可被多台主机通过 `hosts.account_id` 引用；列表返回 `host_count`；被主机引用时禁止删除，被 RDP 主机引用时禁止切换为私钥认证 |
 | `host_groups` (`HostGroup`) | `id`, `name`, `parent_id` | 多级分组（最多 5 级） |
 | `jump_routes` (`JumpRoute`) | `id`, `name`, `target_type`(host/group/cidr), `target_value`, `jump_host_id`, `enabled`, `remark` | SSH 跳板路由 |
 | `executions` (`Execution`) | `id`, `command`, `host_ids`, `status`, `success_count`, `total`, `operator`, `source`, `results_json`, 时间 | 批量执行 / 定时任务执行记录 |
@@ -192,8 +203,11 @@ flowchart LR
 | `deploy_templates` (`DeployTemplate`) | `id`, `name`, `description`, `type`(shell/docker-compose), `work_dir`, `steps_json`, `compose_action`, `compose_project`, `compose_file`, `compose_extra_args`, `compose_mounts_json` | 部署模板 |
 | `deploy_template_files` (`DeployTemplateFile`) | `id`, `template_id`, `name`, `path`, `size`, `content` | 模板文件内容（存 SQLite） |
 | `deploy_runs` (`DeployRun`) | `id`, `template_id`, `template_name`, `status`, `operator`, `host_results_json`, `host_ids`, `total`, `success_count`, 时间 | 部署运行记录 |
-| `terminal_sessions` (`TerminalSession`) | `id`, `host_id`, `host_name`, `ip`, `host_user`, `operator`, `status`(running/closed), `command_count`, `commands_json`, `output_data`, `truncated`, `started_at`, `ended_at` | Web 终端操作记录 |
+| `terminal_sessions` (`TerminalSession`) | `id`, `protocol`(ssh/rdp), `host_id`, `host_name`, `ip`, `host_user`, `operator`, `status`(running/closed), `command_count`, `commands_json`, `output_data`, `truncated`, `started_at`, `ended_at`, `resolution`, `video_mime`, `video_size`, `video_truncated`, `disconnect_reason`, `session_ref` | Web 终端与 RDP 操作记录 |
+| `rdp_video_chunks` (`RdpVideoChunk`) | `id`, `session_id`, `seq`, `size`, `data`(BLOB), `created_at` | RDP 会话录像分片，按 `seq` 顺序拼接回放 |
 | `system_settings` (`SystemSetting`) | `key`(PK), `value`, `updated_at` | 系统设置键值：`operation_record_retention_days`、`session_idle_timeout_minutes` |
+| `plugins` (`Plugin`) | `id`, `key`(unique), `name`, `version`, `description`, `author`, `icon`, `type`(remote/local), `manifest_json`, `enabled`, 时间 | 已安装插件；`key` 即清单中的插件 `id`，同 key 上传视为升级 |
+| `plugin_runs` (`PluginRun`) | `id`, `plugin_id`, `plugin_key`, `plugin_name`, `action_id`, `action_name`, `operator`, `params_json`, `status`, `host_count`, `success_count`, `results_json`, `started_at`, `ended_at`, `created_at` | 插件动作执行记录与结果 |
 | `audit_logs` (`AuditLog`) | `id`, `username`, `action`, `target`, `detail`, `ip`, `created_at` | 审计日志 |
 
 ## 6. API 设计
@@ -218,11 +232,13 @@ flowchart LR
 
 | 方法 | 路径 | 权限 | 说明 |
 | --- | --- | --- | --- |
-| GET/POST | `/api/hosts` | 登录 / operator+ | 主机列表（`search` / `group`）/ 新增（`protocol` 为 ssh 或 rdp） |
+| GET/POST | `/api/hosts` | 登录 / operator+ | 主机列表（`search` / `group`；返回 `account_id` / `account_name`）/ 新增（`protocol` 为 ssh 或 rdp；可选 `account_id` 绑定资产账号，绑定后无需填写凭据） |
 | GET | `/api/hosts/:id` | 登录 | 主机详情 |
-| PUT/DELETE | `/api/hosts/:id` | operator+ | 编辑 / 删除主机 |
-| POST | `/api/hosts/:id/test` | operator+ | 测试已保存主机（SSH 登录测试 / RDP 端口探测） |
-| POST | `/api/host-check` | operator+ | 用表单未保存信息测试连接（不写库） |
+| PUT/DELETE | `/api/hosts/:id` | operator+ | 编辑（`account_id=0` 解绑并改用手动凭据）/ 删除主机 |
+| POST | `/api/hosts/:id/test` | operator+ | 测试已保存主机（SSH 登录测试 / RDP 通过 NLA/CredSSP 验证账号密码） |
+| POST | `/api/host-check` | operator+ | 用表单未保存信息测试连接（不写库；可选 `account_id` 使用账号凭据；RDP 通过 NLA/CredSSP 验证账号密码，编辑已有主机且密码留空时复用已保存凭据） |
+| GET/POST | `/api/accounts` | 登录 / operator+ | 资产账号列表（`search`，含 `host_count` / `has_secret`）/ 新增（`name`, `username`, `auth_type`, `password?` / `private_key?`, `remark?`） |
+| PUT/DELETE | `/api/accounts/:id` | operator+ | 编辑（`password` / `private_key` 留空保持原值；切换认证方式需提供新凭据）/ 删除（被主机引用时拒绝） |
 | GET | `/api/hosts/:id/rdp-credentials` | operator+ | 获取 RDP 主机连接凭据（仅 RDP 主机） |
 | GET | `/api/groups` | 登录 | 分组列表与统计（含 `parent_id`、主机总数 / 在线数） |
 | POST | `/api/groups` | operator+ | 新增分组 / 子分组 |
@@ -235,8 +251,8 @@ flowchart LR
 | 方法 | 路径 | 权限 | 说明 |
 | --- | --- | --- | --- |
 | GET | `/api/terminal?host_id=&token=&cols=&rows=` | operator+ | WebSocket SSH 终端 |
-| GET | `/api/terminal-sessions` | 登录 | 操作记录列表（`page`, `page_size`, `search`, `status`） |
-| GET | `/api/terminal-sessions/:id` | 登录 | 操作记录详情（`commands`、`output`） |
+| GET | `/api/terminal-sessions` | 登录 | 操作记录列表（`page`, `page_size`, `search`, `status`, `protocol`） |
+| GET | `/api/terminal-sessions/:id` | 登录 | 操作记录详情（Web 终端 `commands`、`output`；RDP 录像与元数据） |
 | DELETE | `/api/terminal-sessions/:id` | operator+ | 删除已结束记录（running 状态拒绝删除） |
 | GET | `/api/sftp/list?host_id=&path=` | operator+ | SFTP 列目录 |
 | GET | `/api/sftp/download?host_id=&path=` | operator+ | SFTP 下载文件 |
@@ -264,11 +280,21 @@ flowchart LR
 
 | 方法 | 路径 | 权限 | 说明 |
 | --- | --- | --- | --- |
+| GET | `/api/plugins` | 登录 | 插件列表（普通用户仅启用插件，admin 返回全部，含动作与字段定义） |
+| POST | `/api/plugins` | admin | 上传安装 / 升级插件（multipart `file`，`.zip` 或 `.json`，最大 20 MiB） |
+| PUT/DELETE | `/api/plugins/:id` | admin | 启用 / 停用（`{enabled}`） / 卸载插件（删除插件文件、记录与运行历史） |
+| POST | `/api/plugins/:id/run` | admin/operator | 运行插件动作（远程动作 admin/operator；本地动作仅 admin） |
+| GET | `/api/plugins/runs` | 登录 | 插件运行记录（分页，可按 `plugin_id` 过滤） |
+| GET | `/api/plugins/runs/:id` | 登录 | 插件运行详情（参数与各目标输出） |
 | GET | `/api/dashboard/summary` | 登录 | 工作台统计 |
 | GET | `/api/audits` | 登录 | 审计日志（分页 / 搜索 / 操作 / 用户筛选） |
 | GET | `/api/settings` | admin | 读取系统设置（含 `operation_record_retention_days`、`operation_record_total`、`session_idle_timeout_minutes`） |
 | PUT | `/api/settings` | admin | 更新设置（可只传需要修改的字段）：`operation_record_retention_days`（0-3650，0 为永久保留）、`session_idle_timeout_minutes`（0-1440，0 为不限制） |
 | POST | `/api/settings/cleanup-records` | admin | 按当前策略立即清理过期操作记录 |
+| POST | `/api/rdp-sessions` | operator/admin | RDP 连接建立后创建操作记录 |
+| POST | `/api/rdp-sessions/:id/chunks?seq=N` | operator/admin（记录创建者） | 上传 RDP 录像分片（原始二进制，单分片 ≤ 16 MiB） |
+| POST | `/api/rdp-sessions/:id/finish` | operator/admin（记录创建者） | 结束 RDP 操作记录，写入断开原因与最终分辨率 |
+| GET | `/api/rdp-sessions/:id/video` | 登录 | 按分片顺序输出 RDP 录像 |
 
 ## 7. 关键设计细节
 
@@ -291,7 +317,15 @@ flowchart LR
 - 输出按原始字节流保存用于回放，单会话超过 1 MiB 截断并标记；
 - 每 800ms 合并写库一次；结束时刷出剩余内容并更新 `ended_at`；
 - 服务启动 / 关闭时清理残留 `running` 记录（结束时间取最后一条命令时间或开始时间），避免卡在“进行中”；
-- 定时清理器每小时按 `operation_record_retention_days` 清理已结束且过期记录（`status <> 'running'`）。
+- 定时清理器每小时按 `operation_record_retention_days` 清理已结束且过期记录（`status <> 'running'`），清理时会同步删除对应 RDP 录像分片。
+
+#### RDP 操作记录与录像
+
+- RDP 连接建立后由前端调用 `POST /api/rdp-sessions` 创建 `protocol='rdp'` 的会话记录，并生成 `session_ref` 传入代理连接；记录归属创建者，只有创建者可以上传分片与结束记录；
+- 浏览器用 `canvas.captureStream(8)` + `MediaRecorder` 录制桌面画布（优先 `video/mp4`，不支持时回退 WebM），每 5 秒产生一个分片，按 `seq` 顺序上传到 `/api/rdp-sessions/:id/chunks`；后端存入 `rdp_video_chunks` 并累加 `video_size`，单会话上限 512 MiB，超出后标记 `video_truncated` 并拒绝后续分片；
+- 会话结束（主动断开、超时、切换主机 / 分辨率、页面关闭）时前端停止录制、等待分片上传完成并调用 `finish` 写入断开原因与最终分辨率；页面关闭时用 `sendBeacon` 兜底；
+- RDP 代理 WebSocket 结束时按 `session_ref` 兜底结束仍处于 `running` 的记录（浏览器崩溃、网络中断），服务重启时也会清理残留 `running` 记录；
+- 回放接口按 `seq` 顺序拼接分片输出，详情页以 `<video>` 播放（MP4 可拖动进度，WebM 回退格式可能缺少时长元数据）；浏览器不支持录制或录制失败时仍保留会话元数据，仅无录像。
 
 ### 7.4 会话无操作超时
 
@@ -300,7 +334,14 @@ flowchart LR
 - RDP 代理：仅客户端 WebSocket 二进制输入帧刷新活动时间（远程画面刷新不计为操作）；超时关闭连接、发送 close reason 并写审计「RDP 会话超时」；
 - 后台每 2 秒读取一次设置并检查，因此新设置对已连接会话也会生效，超时最多延迟约 2 秒。
 
-### 7.5 RDP 代理与浏览器客户端
+### 7.5 RDP 连接测试（凭据验证）
+
+- `POST /api/hosts/:id/test` 与 `POST /api/host-check` 对 RDP 主机不再只做 TCP 端口探测：`service.CheckRDPAuth` 完成 X.224 协议协商（请求 SSL | HYBRID）、TLS 握手和 NLA（CredSSP / NTLMv2，依赖 `gopher-rdp` 的 `protocol/nla` 包）认证，账号密码错误会返回 `ErrRDPAuthFailed` 并转换为中文提示（用户名或密码错误、密码错误、用户名不存在、账号锁定 / 禁用等）；
+- 选择资产账号时使用账号中的登录用户与密码；`/api/host-check` 编辑已有主机且密码留空时复用数据库中该主机（或其绑定资产账号）的已保存密码；`/api/hosts/:id/test` 使用主机保存的凭据并支持资产账号；
+- 认证失败或服务器仅选择传统 SSL（未启用 NLA）时返回 `ok=false` 与明确原因；此时端口仍可达，`/api/hosts/:id/test` 将主机状态保持 / 置为在线（网络错误才置为离线）；TLS 或 CredSSP 版本不兼容时按 TLS 1.2 / 1.0 与 CredSSP 3 / 2 回退重试；
+- 用户名支持 `DOMAIN\user` 形式拆分域，`user@domain`（UPN）原样作为用户名；密码仅在内存中用于认证，不落库、不写日志。
+
+### 7.6 RDP 代理与浏览器客户端
 
 - 前端内嵌 IronRDP WASM 1.3.0；后端 Go 实现最小 ASN.1 DER 编解码，处理 RDCleanPath 请求 / 响应 / 错误 PDU；
 - 代理强制使用数据库登记的主机地址，不信任客户端 `destination`，避免成为任意 TCP 代理；
@@ -317,7 +358,19 @@ flowchart LR
 - 挂载配置支持目录（部署前 `mkdir -p`）与文件（可选模板源文件写入宿主机目标路径）；通过自动生成的保留文件 `docker-compose.opsdeck.yml` 作为 `-f` override 注入；
 - 自动探测 `docker compose`（v2），不可用时回退 `docker-compose`（v1）。
 
-### 7.7 系统设置与清理
+### 7.7 插件中心
+
+- **插件包格式**：`.zip` 根目录（或单层子目录）包含 `plugin.json`，可附带脚本 / 文件；也支持仅含远程动作的 `.json` 清单。ZIP 限制：不允许符号链接 / 路径穿越，最多 200 个文件，解压后 ≤ 50 MiB，上传 ≤ 20 MiB；插件文件解压到 `OPS_PLUGIN_DIR`（默认数据库同目录 `plugins/<id>/`）。
+- **清单结构**：`id`（小写字母开头，2-49 位小写字母/数字/-/_）、`name`、`version`、`description`、`author`、`icon`、`type`（`remote` / `local`，默认 `remote`）、`actions`（1-20 个）；动作包含 `id`、`name`、`description`、超时（1-300 秒，默认 60）、`fields`（文本 / 下拉）以及：
+  - `remote`：`command` 命令模板，`{{参数key}}` 占位符（安装时校验只能引用已定义参数；执行时服务端自动做 POSIX Shell 单引号转义，防命令注入）；
+  - `local`：`entry` 插件包内可执行文件相对路径、`args` 参数模板；安装时校验入口存在并设置可执行权限。
+- **执行**：
+  - 远程动作：仅可选 SSH 主机（排除 RDP 主机），同一动作最多 100 台主机、16 并发，经 `HostDialer` 自动走跳板路由，单主机输出超过 100 KiB 截断存储；同步返回并按主机展示结果；
+  - 本地动作：仅 admin 可运行；不经过 Shell，直接以参数数组执行入口文件，工作目录为插件目录；标准输入传入参数 JSON，并提供环境变量 `PLUGIN_ID`、`PLUGIN_ACTION`、`PLUGIN_DIR`、`PLUGIN_PARAMS`、`PLUGIN_PARAM_<KEY>`；输出上限 256 KiB；
+  - 每次运行写入 `plugin_runs`，记录操作人、参数、各目标状态 / 退出码 / 输出 / 耗时；整体状态为 success / partial / failed。
+- **权限与审计**：插件上传、启停、卸载仅 admin；远程动作 admin / operator 可运行，viewer 只读且不可运行；本地动作仅 admin。安装 / 升级 / 启停 / 卸载 / 运行均写审计日志（不记录参数值）。禁用插件对普通用户不可见且不可运行。
+
+### 7.8 系统设置与清理
 
 - 操作记录保存时间与清理：见 7.3；
 - 会话超时：见 7.4；
@@ -329,7 +382,8 @@ flowchart LR
 | --- | --- | --- | --- |
 | 查看工作台 / 主机 / 执行与部署记录 / 定时任务 / 操作记录 / 审计日志 | ✅ | ✅ | ✅ |
 | 新增 / 编辑 / 删除主机、分组、跳板路由、测试连接 | ✅ | ✅ | — |
-| 一键部署与模板管理、批量执行、Web 终端 / SFTP、RDP 远程桌面、删除记录、管理定时任务 | ✅ | ✅ | — |
+| 一键部署与模板管理、批量执行、Web 终端 / SFTP、RDP 远程桌面、删除记录、管理定时任务、运行远程插件 | ✅ | ✅ | — |
+| 插件安装 / 启停 / 卸载、运行本地脚本插件 | ✅ | — | — |
 | 用户管理、系统设置 | ✅ | — | — |
 
 ## 9. 开发指南
@@ -352,7 +406,7 @@ make test    # go test ./...
 - 默认监听 `:8080`，数据库 `data/ops.db`，首次启动创建 `admin / admin123`；
 - 修改 `web/` 下的前端文件后需要重新 `go build` 才会嵌入新资源；
 - 后端依赖关系：`api` 依赖 `service` / `model` / `security` / `config` / `middleware` / `auth`；`service` 不依赖 `api`；
-- 测试覆盖：AES 加解密、Compose 配置与挂载生成、SSH 跳板路由、终端记录器、操作记录清理、系统设置、RDCleanPath DER 与 RDP 代理端到端（模拟 RDP 服务器）、会话无操作超时（终端 WebSocket / RDP 代理）、设置 API 等。
+- 测试覆盖：AES 加解密、Compose 配置与挂载生成、SSH 跳板路由、终端记录器、操作记录清理、系统设置、RDCleanPath DER 与 RDP 代理端到端（模拟 RDP 服务器）、会话无操作超时（终端 WebSocket / RDP 代理）、RDP 操作记录生命周期与权限、设置 API 等。
 
 ## 10. 已知限制与安全建议
 
@@ -362,5 +416,6 @@ make test    # go test ./...
 - **命令超时**：批量执行单条命令 60 秒超时；部署单步命令 10 分钟超时，单步输出超过 5 万字符截断。
 - **RDP 安全**：RDP 凭据经 `/api/hosts/:id/rdp-credentials` 返回明文给浏览器用于登录，公网部署必须启用 HTTPS/WSS；后端对 RDP 服务器证书不校验；RDP 代理直连目标 3389，不走 SSH 跳板。
 - **RDP 显示与文件传输**：浏览器需支持 WebAssembly；虚拟机虚拟显卡可能限制最大分辨率（例如仅支持 1280×720），需在宿主机调整虚拟显卡或安装增强驱动；文件传输基于远程剪贴板（CLIPRDR），不支持文件夹，依赖 Windows 未禁用剪贴板重定向，大文件占用浏览器内存。
-- **操作记录**：全屏 TUI 程序按键只能按行部分识别；单会话输出最多 1 MiB；清理策略仅删除已结束且过期的记录。
+- **操作记录**：全屏 TUI 程序按键只能按行部分识别；Web 终端单会话输出最多 1 MiB；RDP 录像由浏览器端 MediaRecorder 录制画布并分片上传，单会话最多 512 MiB，浏览器不支持录制时仅保存会话元数据；清理策略仅删除已结束且过期的记录。
+- **插件安全**：`local` 插件在平台服务器以服务进程身份运行任意插件包内可执行文件，仅管理员可安装与执行，请只安装可信插件；`remote` 插件命令由管理员定义并在目标 SSH 主机以主机登录用户执行，参数会自动转义但命令模板本身需谨慎编写；插件文件与数据库一样需要纳入备份与权限保护。
 - **依赖许可**：前端内嵌 xterm.js（MIT）与 IronRDP WASM（MIT，许可证文件见 `web/vendor/`）。

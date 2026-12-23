@@ -19,7 +19,7 @@ func newSettingsTestDB(t *testing.T) *gorm.DB {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&model.SystemSetting{}, &model.TerminalSession{}); err != nil {
+	if err := db.AutoMigrate(&model.SystemSetting{}, &model.TerminalSession{}, &model.RdpVideoChunk{}); err != nil {
 		t.Fatal(err)
 	}
 	return db
@@ -50,6 +50,9 @@ func TestOperationRecordRetentionSettingsAndCleanup(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if err := db.Create(&model.RdpVideoChunk{SessionID: oldClosed.ID, Seq: 0, Size: 4, Data: []byte("data")}).Error; err != nil {
+		t.Fatal(err)
+	}
 
 	cleaned, err := CleanupOperationRecords(db, 30)
 	if err != nil {
@@ -68,6 +71,13 @@ func TestOperationRecordRetentionSettingsAndCleanup(t *testing.T) {
 	}
 	if names["old"] || names["edge"] || !names["recent"] || !names["oldrun"] {
 		t.Fatalf("unexpected remaining sessions: %v", names)
+	}
+	var chunkCount int64
+	if err := db.Model(&model.RdpVideoChunk{}).Count(&chunkCount).Error; err != nil {
+		t.Fatal(err)
+	}
+	if chunkCount != 0 {
+		t.Fatalf("expired session video chunks should be removed, got %d", chunkCount)
 	}
 
 	// 0 表示永久保留，不清理

@@ -3,7 +3,6 @@ package api
 import (
 	"errors"
 	"fmt"
-	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -13,6 +12,7 @@ import (
 
 	"opsplatform/internal/model"
 	"opsplatform/internal/security"
+	"opsplatform/internal/service"
 )
 
 type hostReq struct {
@@ -24,6 +24,7 @@ type hostReq struct {
 	AuthType   string `json:"auth_type"`
 	Password   string `json:"password"`
 	PrivateKey string `json:"private_key"`
+	AccountID  uint   `json:"account_id"`
 	GroupName  string `json:"group_name"`
 	Tags       string `json:"tags"`
 	OS         string `json:"os"`
@@ -41,8 +42,8 @@ func normalizeHostReq(req *hostReq) error {
 	req.AuthType = strings.ToLower(strings.TrimSpace(req.AuthType))
 	req.Protocol = strings.ToLower(strings.TrimSpace(req.Protocol))
 
-	if req.Name == "" || req.IP == "" || req.Username == "" {
-		return errors.New("名称、IP、登录用户为必填项")
+	if req.Name == "" || req.IP == "" {
+		return errors.New("名称、IP 为必填项")
 	}
 	if req.Protocol == "" {
 		req.Protocol = model.ProtocolSSH
@@ -75,6 +76,27 @@ func normalizeHostReq(req *hostReq) error {
 	return nil
 }
 
+// resolveHostAccount 校验并应用主机绑定的资产账号：登录用户与认证方式以账号为准。
+// 未绑定账号时要求填写登录用户。
+func (h *handler) resolveHostAccount(req *hostReq) (*model.AssetAccount, error) {
+	if req.AccountID == 0 {
+		if req.Username == "" {
+			return nil, errors.New("请填写登录用户")
+		}
+		return nil, nil
+	}
+	var acc model.AssetAccount
+	if err := h.db.First(&acc, req.AccountID).Error; err != nil {
+		return nil, errors.New("资产账号不存在")
+	}
+	if req.Protocol == model.ProtocolRDP && acc.AuthType == model.AuthKey {
+		return nil, errors.New("RDP 主机仅支持密码认证的资产账号")
+	}
+	req.Username = acc.Username
+	req.AuthType = acc.AuthType
+	return &acc, nil
+}
+
 func (h *handler) listHosts(c *gin.Context) {
 	q := h.db.Model(&model.Host{})
 	if s := strings.TrimSpace(c.Query("search")); s != "" {
@@ -90,9 +112,7 @@ func (h *handler) listHosts(c *gin.Context) {
 		fail(c, http.StatusInternalServerError, "查询主机失败")
 		return
 	}
-	for i := range hosts {
-		hosts[i].HasSecret = hosts[i].Password != "" || hosts[i].PrivateKey != ""
-	}
+	service.FillHostAccounts(h.db, hosts)
 	h.fillJumpInfo(hosts)
 	c.JSON(http.StatusOK, gin.H{"items": hosts, "total": len(hosts)})
 }
@@ -112,8 +132,8 @@ func (h *handler) getHost(c *gin.Context) {
 		fail(c, http.StatusNotFound, "主机不存在")
 		return
 	}
-	host.HasSecret = host.Password != "" || host.PrivateKey != ""
 	one := []model.Host{host}
+	service.FillHostAccounts(h.db, one)
 	h.fillJumpInfo(one)
 	host = one[0]
 	c.JSON(http.StatusOK, host)
@@ -126,6 +146,11 @@ func (h *handler) createHost(c *gin.Context) {
 		return
 	}
 	if err := normalizeHostReq(&req); err != nil {
+		fail(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	account, err := h.resolveHostAccount(&req)
+	if err != nil {
 		fail(c, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -143,29 +168,33 @@ func (h *handler) createHost(c *gin.Context) {
 		Status:    model.HostUnknown,
 	}
 
-	switch req.AuthType {
-	case model.AuthPassword:
-		if req.Password == "" {
-			fail(c, http.StatusBadRequest, "请填写登录密码")
-			return
+	if account != nil {
+		host.AccountID = &account.ID
+	} else {
+		switch req.AuthType {
+		case model.AuthPassword:
+			if req.Password == "" {
+				fail(c, http.StatusBadRequest, "请填写登录密码")
+				return
+			}
+			enc, err := security.Encrypt(h.cfg.SecretKey, req.Password)
+			if err != nil {
+				fail(c, http.StatusInternalServerError, "凭据加密失败")
+				return
+			}
+			host.Password = enc
+		case model.AuthKey:
+			if strings.TrimSpace(req.PrivateKey) == "" {
+				fail(c, http.StatusBadRequest, "请填写登录私钥")
+				return
+			}
+			enc, err := security.Encrypt(h.cfg.SecretKey, req.PrivateKey)
+			if err != nil {
+				fail(c, http.StatusInternalServerError, "凭据加密失败")
+				return
+			}
+			host.PrivateKey = enc
 		}
-		enc, err := security.Encrypt(h.cfg.SecretKey, req.Password)
-		if err != nil {
-			fail(c, http.StatusInternalServerError, "凭据加密失败")
-			return
-		}
-		host.Password = enc
-	case model.AuthKey:
-		if strings.TrimSpace(req.PrivateKey) == "" {
-			fail(c, http.StatusBadRequest, "请填写登录私钥")
-			return
-		}
-		enc, err := security.Encrypt(h.cfg.SecretKey, req.PrivateKey)
-		if err != nil {
-			fail(c, http.StatusInternalServerError, "凭据加密失败")
-			return
-		}
-		host.PrivateKey = enc
 	}
 
 	if err := h.db.Create(&host).Error; err != nil {
@@ -173,11 +202,15 @@ func (h *handler) createHost(c *gin.Context) {
 		return
 	}
 	ensureGroup(h.db, host.GroupName)
-	host.HasSecret = true
 	one := []model.Host{host}
+	service.FillHostAccounts(h.db, one)
 	h.fillJumpInfo(one)
 	host = one[0]
-	writeAudit(c, h.db, "创建主机", host.Name+" ("+host.IP+")", "分组："+host.GroupName+"，认证方式："+host.AuthType)
+	detail := "分组：" + host.GroupName + "，认证方式：" + host.AuthType
+	if host.AccountName != "" {
+		detail += "，资产账号：" + host.AccountName
+	}
+	writeAudit(c, h.db, "创建主机", host.Name+" ("+host.IP+")", detail)
 	c.JSON(http.StatusOK, host)
 }
 
@@ -201,6 +234,11 @@ func (h *handler) updateHost(c *gin.Context) {
 		fail(c, http.StatusBadRequest, err.Error())
 		return
 	}
+	account, err := h.resolveHostAccount(&req)
+	if err != nil {
+		fail(c, http.StatusBadRequest, err.Error())
+		return
+	}
 
 	updates := map[string]any{
 		"name":       req.Name,
@@ -215,30 +253,37 @@ func (h *handler) updateHost(c *gin.Context) {
 		"remark":     req.Remark,
 	}
 
-	switch req.AuthType {
-	case model.AuthPassword:
-		if req.Password != "" {
-			enc, err := security.Encrypt(h.cfg.SecretKey, req.Password)
-			if err != nil {
-				fail(c, http.StatusInternalServerError, "凭据加密失败")
+	if account != nil {
+		updates["account_id"] = account.ID
+		updates["password"] = ""
+		updates["private_key"] = ""
+	} else {
+		updates["account_id"] = nil
+		switch req.AuthType {
+		case model.AuthPassword:
+			if req.Password != "" {
+				enc, err := security.Encrypt(h.cfg.SecretKey, req.Password)
+				if err != nil {
+					fail(c, http.StatusInternalServerError, "凭据加密失败")
+					return
+				}
+				updates["password"] = enc
+			} else if host.Password == "" {
+				fail(c, http.StatusBadRequest, "请填写登录密码")
 				return
 			}
-			updates["password"] = enc
-		} else if host.Password == "" {
-			fail(c, http.StatusBadRequest, "请填写登录密码")
-			return
-		}
-	case model.AuthKey:
-		if strings.TrimSpace(req.PrivateKey) != "" {
-			enc, err := security.Encrypt(h.cfg.SecretKey, req.PrivateKey)
-			if err != nil {
-				fail(c, http.StatusInternalServerError, "凭据加密失败")
+		case model.AuthKey:
+			if strings.TrimSpace(req.PrivateKey) != "" {
+				enc, err := security.Encrypt(h.cfg.SecretKey, req.PrivateKey)
+				if err != nil {
+					fail(c, http.StatusInternalServerError, "凭据加密失败")
+					return
+				}
+				updates["private_key"] = enc
+			} else if host.PrivateKey == "" {
+				fail(c, http.StatusBadRequest, "请填写登录私钥")
 				return
 			}
-			updates["private_key"] = enc
-		} else if host.PrivateKey == "" {
-			fail(c, http.StatusBadRequest, "请填写登录私钥")
-			return
 		}
 	}
 
@@ -251,11 +296,15 @@ func (h *handler) updateHost(c *gin.Context) {
 		fail(c, http.StatusInternalServerError, "读取主机失败")
 		return
 	}
-	host.HasSecret = host.Password != "" || host.PrivateKey != ""
 	one := []model.Host{host}
+	service.FillHostAccounts(h.db, one)
 	h.fillJumpInfo(one)
 	host = one[0]
-	writeAudit(c, h.db, "编辑主机", host.Name+" ("+host.IP+")", "分组："+host.GroupName)
+	detail := "分组：" + host.GroupName
+	if host.AccountName != "" {
+		detail += "，资产账号：" + host.AccountName
+	}
+	writeAudit(c, h.db, "编辑主机", host.Name+" ("+host.IP+")", detail)
 	c.JSON(http.StatusOK, host)
 }
 
@@ -302,23 +351,41 @@ func (h *handler) testHost(c *gin.Context) {
 		if port <= 0 {
 			port = 3389
 		}
-		start := time.Now()
-		conn, err := net.DialTimeout("tcp", net.JoinHostPort(host.IP, strconv.Itoa(port)), 8*time.Second)
-		latency := time.Since(start).Milliseconds()
-		if err != nil {
-			h.db.Model(&model.Host{}).Where("id = ?", host.ID).Update("status", model.HostOffline)
-			writeAudit(c, h.db, "测试主机", host.Name+" ("+host.IP+")", "RDP 端口连接失败："+err.Error())
-			c.JSON(http.StatusOK, gin.H{"ok": false, "message": "RDP 端口连接失败: " + err.Error(), "latency_ms": latency})
+		// 绑定资产账号的主机使用账号中的登录用户与密码。
+		if err := service.ResolveHostCredentials(h.db, &host); err != nil {
+			c.JSON(http.StatusOK, gin.H{"ok": false, "message": err.Error(), "latency_ms": 0})
 			return
 		}
-		_ = conn.Close()
+		plain, err := security.Decrypt(h.cfg.SecretKey, host.Password)
+		if err != nil || plain == "" {
+			c.JSON(http.StatusOK, gin.H{"ok": false, "message": "主机未配置 RDP 登录密码", "latency_ms": 0})
+			return
+		}
+		dur, err := service.CheckRDPAuth(host.IP, port, host.Username, plain, 8*time.Second)
+		plain = ""
+		latency := dur.Milliseconds()
+		if err != nil {
+			// 账号密码被拒绝或服务器未启用 NLA 时端口可达，仅标记为不可离线。
+			if errors.Is(err, service.ErrRDPAuthFailed) || errors.Is(err, service.ErrRDPNoNLA) {
+				now := time.Now()
+				h.db.Model(&model.Host{}).Where("id = ?", host.ID).Updates(map[string]any{
+					"status":       model.HostOnline,
+					"last_seen_at": now,
+				})
+			} else {
+				h.db.Model(&model.Host{}).Where("id = ?", host.ID).Update("status", model.HostOffline)
+			}
+			writeAudit(c, h.db, "测试主机", host.Name+" ("+host.IP+")", "RDP 测试失败："+err.Error())
+			c.JSON(http.StatusOK, gin.H{"ok": false, "message": err.Error(), "latency_ms": latency})
+			return
+		}
 		now := time.Now()
 		h.db.Model(&model.Host{}).Where("id = ?", host.ID).Updates(map[string]any{
 			"status":       model.HostOnline,
 			"last_seen_at": now,
 		})
-		writeAudit(c, h.db, "测试主机", host.Name+" ("+host.IP+")", "RDP 端口连接成功")
-		c.JSON(http.StatusOK, gin.H{"ok": true, "message": "RDP 端口连接成功", "latency_ms": latency})
+		writeAudit(c, h.db, "测试主机", host.Name+" ("+host.IP+")", "RDP 认证成功（用户："+host.Username+"）")
+		c.JSON(http.StatusOK, gin.H{"ok": true, "message": "RDP 连接成功（账号密码验证通过）", "latency_ms": latency})
 		return
 	}
 
@@ -349,12 +416,14 @@ type hostCheckReq struct {
 	AuthType   string `json:"auth_type"`
 	Password   string `json:"password"`
 	PrivateKey string `json:"private_key"`
+	AccountID  uint   `json:"account_id"`
 	HostID     uint   `json:"host_id"`
 	GroupName  string `json:"group_name"`
 }
 
 // checkHost 使用表单里尚未保存的连接信息测试 SSH 连通性，不写数据库。
-// 编辑已有主机时若凭据留空且 HostID 对应主机存在，则复用已保存的加密凭据。
+// 选择资产账号时使用账号中的登录用户与凭据；编辑已有主机时若凭据留空且 HostID 对应主机存在，
+// 则复用已保存的加密凭据（或主机绑定的资产账号）。
 func (h *handler) checkHost(c *gin.Context) {
 	var req hostCheckReq
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -363,7 +432,21 @@ func (h *handler) checkHost(c *gin.Context) {
 	}
 	ip := strings.TrimSpace(req.IP)
 	username := strings.TrimSpace(req.Username)
-	if ip == "" || username == "" {
+	if ip == "" {
+		fail(c, http.StatusBadRequest, "请填写 IP 地址和登录用户")
+		return
+	}
+	var account *model.AssetAccount
+	if req.AccountID > 0 {
+		var acc model.AssetAccount
+		if err := h.db.First(&acc, req.AccountID).Error; err != nil {
+			fail(c, http.StatusBadRequest, "资产账号不存在")
+			return
+		}
+		account = &acc
+		username = acc.Username
+	}
+	if username == "" {
 		fail(c, http.StatusBadRequest, "请填写 IP 地址和登录用户")
 		return
 	}
@@ -380,22 +463,57 @@ func (h *handler) checkHost(c *gin.Context) {
 		return
 	}
 	if proto == model.ProtocolRDP {
-		start := time.Now()
-		conn, err := net.DialTimeout("tcp", net.JoinHostPort(ip, strconv.Itoa(port)), 6*time.Second)
-		latency := time.Since(start).Milliseconds()
-		if err != nil {
-			c.JSON(http.StatusOK, gin.H{"ok": false, "message": "RDP 端口连接失败: " + err.Error(), "latency_ms": latency})
+		// 验证 RDP 账号密码：优先使用表单中的密码；留空时编辑已有主机复用已保存凭据
+		// （或主机绑定的资产账号）；选择资产账号时使用账号中的登录用户与密码。
+		var plain string
+		if account != nil {
+			dec, err := security.Decrypt(h.cfg.SecretKey, account.Password)
+			if err != nil || dec == "" {
+				fail(c, http.StatusBadRequest, "所选资产账号未配置登录密码")
+				return
+			}
+			plain = dec
+		} else if strings.TrimSpace(req.Password) != "" {
+			plain = req.Password
+		} else if req.HostID > 0 {
+			var existing model.Host
+			if err := h.db.First(&existing, req.HostID).Error; err == nil {
+				if existing.AccountID != nil && *existing.AccountID > 0 {
+					account = &model.AssetAccount{ID: *existing.AccountID}
+					var acc model.AssetAccount
+					if err := h.db.First(&acc, *existing.AccountID).Error; err == nil {
+						account = &acc
+						username = acc.Username
+						dec, derr := security.Decrypt(h.cfg.SecretKey, acc.Password)
+						if derr != nil {
+							dec = ""
+						}
+						plain = dec
+					}
+				} else if dec, derr := security.Decrypt(h.cfg.SecretKey, existing.Password); derr == nil {
+					plain = dec
+				}
+			}
+		}
+		if strings.TrimSpace(plain) == "" {
+			fail(c, http.StatusBadRequest, "请填写 Windows 登录密码")
 			return
 		}
-		_ = conn.Close()
-		c.JSON(http.StatusOK, gin.H{"ok": true, "message": "RDP 端口连接成功", "latency_ms": latency})
+		dur, err := service.CheckRDPAuth(ip, port, username, plain, 8*time.Second)
+		plain = ""
+		latency := dur.Milliseconds()
+		if err != nil {
+			c.JSON(http.StatusOK, gin.H{"ok": false, "message": err.Error(), "latency_ms": latency})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"ok": true, "message": "RDP 连接成功（账号密码验证通过）", "latency_ms": latency})
 		return
 	}
 	authType := strings.ToLower(strings.TrimSpace(req.AuthType))
 	if authType == "" {
 		authType = model.AuthPassword
 	}
-	if authType != model.AuthPassword && authType != model.AuthKey {
+	if account == nil && authType != model.AuthPassword && authType != model.AuthKey {
 		fail(c, http.StatusBadRequest, "认证方式仅支持 password 或 key")
 		return
 	}
@@ -408,33 +526,49 @@ func (h *handler) checkHost(c *gin.Context) {
 		AuthType:  authType,
 		GroupName: strings.TrimSpace(req.GroupName),
 	}
-	newSecret := req.Password
-	if authType == model.AuthKey {
-		newSecret = req.PrivateKey
-	}
-	if strings.TrimSpace(newSecret) != "" {
-		enc, err := security.Encrypt(h.cfg.SecretKey, newSecret)
-		if err != nil {
-			fail(c, http.StatusInternalServerError, "凭据加密失败")
+	if account != nil {
+		host.AccountID = &account.ID
+		if err := service.ResolveHostCredentials(h.db, &host); err != nil {
+			fail(c, http.StatusBadRequest, err.Error())
 			return
 		}
+	} else {
+		newSecret := req.Password
 		if authType == model.AuthKey {
-			host.PrivateKey = enc
-		} else {
-			host.Password = enc
+			newSecret = req.PrivateKey
 		}
-	} else if req.HostID > 0 {
-		var existing model.Host
-		if err := h.db.First(&existing, req.HostID).Error; err == nil {
-			host.Password = existing.Password
-			host.PrivateKey = existing.PrivateKey
+		if strings.TrimSpace(newSecret) != "" {
+			enc, err := security.Encrypt(h.cfg.SecretKey, newSecret)
+			if err != nil {
+				fail(c, http.StatusInternalServerError, "凭据加密失败")
+				return
+			}
+			if authType == model.AuthKey {
+				host.PrivateKey = enc
+			} else {
+				host.Password = enc
+			}
+		} else if req.HostID > 0 {
+			var existing model.Host
+			if err := h.db.First(&existing, req.HostID).Error; err == nil {
+				if existing.AccountID != nil && *existing.AccountID > 0 {
+					host.AccountID = existing.AccountID
+					if err := service.ResolveHostCredentials(h.db, &host); err != nil {
+						fail(c, http.StatusBadRequest, err.Error())
+						return
+					}
+				} else {
+					host.Password = existing.Password
+					host.PrivateKey = existing.PrivateKey
+				}
+			}
 		}
 	}
-	if authType == model.AuthKey && host.PrivateKey == "" {
+	if host.AuthType == model.AuthKey && host.PrivateKey == "" {
 		fail(c, http.StatusBadRequest, "请填写 SSH 私钥")
 		return
 	}
-	if authType == model.AuthPassword && host.Password == "" {
+	if host.AuthType == model.AuthPassword && host.Password == "" {
 		fail(c, http.StatusBadRequest, "请填写登录密码")
 		return
 	}
@@ -464,6 +598,10 @@ func (h *handler) rdpCredentials(c *gin.Context) {
 	}
 	if host.Protocol != model.ProtocolRDP {
 		fail(c, http.StatusBadRequest, "该主机未配置为 RDP 远程桌面协议")
+		return
+	}
+	if err := service.ResolveHostCredentials(h.db, &host); err != nil {
+		fail(c, http.StatusBadRequest, err.Error())
 		return
 	}
 	plain, err := security.Decrypt(h.cfg.SecretKey, host.Password)
