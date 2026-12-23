@@ -230,7 +230,7 @@ docker buildx build \
 
 说明：
 
-- 构建阶段使用 `golang:1.27-alpine`，通过 `TARGETOS/TARGETARCH` 交叉编译纯静态二进制；
+- 构建阶段使用 `golang:1.27-alpine`，通过 `TARGETOS/TARGETARCH` 交叉编译纯静态二进制；模块代理默认 `GOPROXY=https://goproxy.cn,direct`，可用 `--build-arg GOPROXY=...` 覆盖；
 - 运行阶段使用 `alpine:3.22`，仅包含二进制、CA 证书与基础工具（busybox wget 用于健康检查）；
 - 镜像默认以 root 运行以便直接挂载宿主机目录；如需非 root 运行，请自行在 Dockerfile 中创建用户并确保 `/app/data` 可写；
 - 可用以下命令确认多架构 manifest：

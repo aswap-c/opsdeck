@@ -129,7 +129,7 @@ WantedBy=multi-user.target
 
 ### Docker 镜像
 
-仓库内置多阶段 `Dockerfile`，支持构建并推送 `linux/amd64`（x86）与 `linux/arm64` 多架构镜像：
+仓库内置多阶段 `Dockerfile`，支持构建并推送 `linux/amd64`（x86）与 `linux/arm64` 多架构镜像（构建阶段默认使用 `GOPROXY=https://goproxy.cn,direct`，可用 `--build-arg GOPROXY=https://proxy.golang.org,direct` 覆盖）：
 
 ```bash
 docker buildx build --platform linux/amd64,linux/arm64 \

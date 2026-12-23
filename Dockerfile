@@ -1,6 +1,9 @@
 FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
 ARG TARGETOS
 ARG TARGETARCH
+# 可通过 --build-arg GOPROXY=... 覆盖 Go 模块代理。
+ARG GOPROXY=https://goproxy.cn,direct
+ENV GOPROXY=$GOPROXY
 WORKDIR /src
 ENV CGO_ENABLED=0
 COPY go.mod go.sum ./
