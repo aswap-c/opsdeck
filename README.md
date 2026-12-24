@@ -10,6 +10,30 @@
 
 ## 界面截图
 
+以下截图使用脱敏示例数据，真实主机地址与名称已替换为 `192.0.2.x` / `demo-*`。
+
+### 工作台
+
+![工作台](docs/screenshots/workbench.png)
+
+### 主机资产
+
+![主机资产](docs/screenshots/hosts.png)
+
+### Web 终端
+
+![Web 终端](docs/screenshots/web-terminal.png)
+
+### RDP 桌面
+
+![RDP 桌面](docs/screenshots/rdp-desktop.png)
+
+### 插件中心
+
+![插件中心](docs/screenshots/plugin-center.png)
+
+### ESXi 管理 · 快照管理器
+
 ![ESXi 管理插件 · 快照管理器（脱敏示例数据）](docs/screenshots/esxi-snapshot-manager.png)
 
 ## 功能特性
