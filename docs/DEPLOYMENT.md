@@ -386,6 +386,7 @@ sudo systemctl start opsdeck
   - Proxmox / KVM：使用 `virtio-gpu` 或 `qxl` 并安装对应 Windows 驱动
 
 - 文件传输依赖 RDP 剪贴板通道（CLIPRDR）：上传时选择文件后在 Windows 中按 `Ctrl+V` 粘贴；下载时在 Windows 中选中文件 `Ctrl+C` 后，在页面「文件传输」面板点击下载；需确保 Windows 未通过组策略禁用剪贴板文件重定向。
+- 文本剪贴板同步依赖浏览器的 Clipboard API：必须通过 HTTPS（或 `localhost`）访问 OpsDeck，并在浏览器提示时允许剪贴板权限；HTTP 非 localhost 地址不是安全上下文，浏览器会禁止读写剪贴板。仅同步纯文本，首次授予权限后既支持本机复制 → 远程 Windows `Ctrl+V` 粘贴，也支持远程 `Ctrl+C` → 本机粘贴。
 
 ## 12. 常见问题排查
 
@@ -400,6 +401,7 @@ sudo systemctl start opsdeck
 | RDP 提示 WASM 加载失败 | 检查 `/vendor/ironrdp/rdp_client.js`、`rdp_client_bg.wasm` 是否可访问且 MIME 类型为 `application/javascript` / `application/wasm`；清除浏览器缓存或检查反向代理拦截规则 |
 | RDP 分辨率不生效 | Windows 虚拟机显示驱动可能限制了最大分辨率；页面会提示实际分辨率并回退；参考第 11 节调整虚拟机显示配置；连接前选择分辨率再连接会以初始尺寸协商 |
 | RDP 文件传输无反应 | 确认 Windows 允许剪贴板文件传输（未禁用剪贴板重定向）；上传需要在 Windows 中按 Ctrl+V 粘贴；下载需要在 Windows 中按 Ctrl+C 复制文件后点击「下载」 |
+| RDP 剪贴板复制后无法粘贴 | 确认页面通过 HTTPS 或 localhost 访问（HTTP 非 localhost 无法使用浏览器剪贴板 API）；在地址栏允许本站点的剪贴板权限并保持页面在前台；仅支持纯文本，远程 Windows 中需按 Ctrl+V 粘贴；若仍失败可断开后重新连接 |
 | 操作记录一直显示进行中 | 升级到包含启动 / 关闭清理逻辑的版本；服务重启会自动把残留 `running` 记录标记为已结束；如仍存在可检查是否被旧进程占用同一数据库 |
 | 会话无操作超时没有生效 | 检查「系统设置 → 会话设置」是否保存且非 0；后台每约 2 秒检查一次，Web 终端输入 / resize 与 RDP 输入会刷新活动时间；超时后 Web 终端显示超时退出消息，RDP 写审计「RDP 会话超时」 |
 | 数据库锁定 / 写入失败 | 确认只有一个平台实例使用同一个 SQLite 文件；不要把同一 DB 挂给多个副本；检查数据目录磁盘空间与权限 |

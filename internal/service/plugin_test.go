@@ -64,7 +64,7 @@ func makeTestPluginZip(t *testing.T, manifest any, files map[string]string) []by
 }
 
 func TestPluginManifestValidation(t *testing.T) {
-	m, err := ParsePluginManifest(`{"id":"demo-plugin","name":"演示","actions":[{"id":"df","name":"查看磁盘","command":"df -h {{path}}","fields":[{"key":"path","default":"/","required":true}]}]}`)
+	m, err := ParsePluginManifest(`{"id":"demo-plugin","name":"演示","version":"1.0.0","type":"remote","actions":[{"id":"df","name":"查看磁盘","command":"df -h {{path}}","fields":[{"key":"path","default":"/","required":true}]}]}`)
 	if err != nil {
 		t.Fatalf("valid manifest rejected: %v", err)
 	}
@@ -73,19 +73,115 @@ func TestPluginManifestValidation(t *testing.T) {
 	}
 
 	bad := []string{
-		`{"id":"Bad_ID","name":"x","actions":[{"id":"a","name":"a","command":"echo hi"}]}`,
-		`{"id":"ok-id","name":"x","actions":[]}`,
-		`{"id":"ok-id","name":"x","type":"wasm","actions":[{"id":"a","name":"a","command":"echo"}]}`,
-		`{"id":"ok-id","name":"x","type":"remote","actions":[{"id":"a","name":"a","command":"echo {{missing}}"}]}`,
-		`{"id":"ok-id","name":"x","type":"remote","actions":[{"id":"a","name":"a","command":"echo","fields":[{"key":"n","type":"select"}]}]}`,
-		`{"id":"ok-id","name":"x","type":"remote","actions":[{"id":"a","name":"a","command":"echo","fields":[{"key":"n","type":"select","options":["a"],"default":"b"}]}]}`,
-		`{"id":"ok-id","name":"x","type":"local","actions":[{"id":"a","name":"a","entry":"../evil.sh"}]}`,
-		`{"id":"ok-id","name":"x","type":"remote","actions":[{"id":"a","name":"a","command":"echo","timeout_seconds":999}]}`,
+		`{"id":"Bad_ID","name":"x","version":"1.0.0","type":"remote","actions":[{"id":"a","name":"a","command":"echo hi"}]}`,
+		`{"id":"ok-id","name":"x","version":"1.0.0","type":"remote","actions":[]}`,
+		`{"id":"ok-id","name":"x","version":"1.0.0","type":"wasm","actions":[{"id":"a","name":"a","command":"echo"}]}`,
+		`{"id":"ok-id","name":"x","version":"1.0.0","type":"remote","actions":[{"id":"a","name":"a","command":"echo {{missing}}"}]}`,
+		`{"id":"ok-id","name":"x","version":"1.0.0","type":"remote","actions":[{"id":"a","name":"a","command":"echo","fields":[{"key":"n","type":"select"}]}]}`,
+		`{"id":"ok-id","name":"x","version":"1.0.0","type":"remote","actions":[{"id":"a","name":"a","command":"echo","fields":[{"key":"n","type":"select","options":["a"],"default":"b"}]}]}`,
+		`{"id":"ok-id","name":"x","version":"1.0.0","type":"local","actions":[{"id":"a","name":"a","entry":"../evil.sh"}]}`,
+		`{"id":"ok-id","name":"x","version":"1.0.0","type":"remote","actions":[{"id":"a","name":"a","command":"echo","timeout_seconds":999}]}`,
+		// 插件标准 v1：版本、类型、命名、字段集合与参数配置约束
+		`{"id":"ok-id","name":"x","type":"remote","actions":[{"id":"a","name":"a","command":"echo"}]}`,
+		`{"id":"ok-id","name":"x","version":"1.0","type":"remote","actions":[{"id":"a","name":"a","command":"echo"}]}`,
+		`{"id":"ok-id","name":"x","version":"1.0.0","actions":[{"id":"a","name":"a","command":"echo"}]}`,
+		`{"id":"ok-id","name":"x","version":"1.0.0","type":"remote","extra":true,"actions":[{"id":"a","name":"a","command":"echo"}]}`,
+		`{"ID":"ok-id","name":"x","version":"1.0.0","type":"remote","actions":[{"id":"a","name":"a","command":"echo"}]}`,
+		`{"id":"ok-id","name":"x","version":"1.0.0","type":"remote","actions":[{"id":"a","name":"a","command":"echo","unknown":1}]}`,
+		`{"id":"ok-id","name":"x","version":"1.0.0","type":"remote","actions":[{"ID":"a","name":"a","command":"echo"}]}`,
+		`{"id":"ok-id","name":"x","version":"1.0.0","type":"remote","actions":[{"id":"a","name":"a","command":"echo {{Path}}","fields":[{"key":"path","default":"/"}]}]}`,
+		`{"id":"ok-id","name":"x","version":"1.0.0","type":"remote","actions":[{"id":"a","name":"a","command":"echo","fields":[{"key":"Path"}]}]}`,
+		`{"id":"ok-id","name":"x","version":"1.0.0","type":"remote","actions":[{"id":"a","name":"a","command":"echo","fields":[{"key":"path","unknown":1}]}]}`,
+		`{"id":"ok-id","name":"x","version":"1.0.0","type":"remote","actions":[{"id":"a","name":"a","command":"echo","fields":[{"Key":"path"}]}]}`,
+		`{"id":"ok-id","name":"x","version":"1.0.0","type":"remote","actions":[{"id":"a","name":"a","command":"echo","fields":[{"key":"path","options":["/"]}]}]}`,
+		`{"id":"ok-id","name":"x","version":"1.0.0","type":"remote","actions":[{"id":"a","name":"a","command":"echo","entry":"bin/a.sh"}]}`,
+		`{"id":"ok-id","name":"x","version":"1.0.0","type":"local","actions":[{"id":"a","name":"a","entry":"bin/a.sh","command":"echo"}]}`,
+		`{"id":"ok-id","name":"x","version":"1.0.0","type":"local","actions":[{"id":"a","name":"a","entry":"plugin.json"}]}`,
 	}
 	for i, raw := range bad {
 		if _, err := ParsePluginManifest(raw); err == nil {
 			t.Errorf("bad manifest #%d should be rejected", i)
 		}
+	}
+}
+
+func TestPluginExamplesConformStandard(t *testing.T) {
+	files := []string{
+		"../../examples/plugins/disk-check.json",
+		"../../examples/plugins/local-demo/plugin.json",
+		"../../examples/plugins/esxi-manager/plugin.json",
+	}
+	for _, file := range files {
+		raw, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatalf("read example %s: %v", file, err)
+		}
+		m, err := ParsePluginManifest(string(raw))
+		if err != nil {
+			t.Fatalf("example %s does not conform to plugin standard: %v", file, err)
+		}
+		if m.Version == "" || m.Type == "" {
+			t.Fatalf("example %s missing standard fields: %+v", file, m)
+		}
+	}
+	// SemVer 预发布版本与常规小写参数键应被接受
+	m, err := ParsePluginManifest(`{"id":"semver-demo","name":"SemVer 演示","version":"1.2.0-beta.1+build.7","type":"remote","actions":[{"id":"echo","name":"输出","command":"echo {{a_b}}","fields":[{"key":"a_b","type":"text","default":"x"}]}]}`)
+	if err != nil || m.Version != "1.2.0-beta.1+build.7" {
+		t.Fatalf("valid semver/field manifest rejected: %v", err)
+	}
+}
+
+func TestPluginUISpec(t *testing.T) {
+	raw := `{"id":"ui-demo","name":"界面演示","version":"1.0.0","type":"remote","actions":[{"id":"run","name":"运行","command":"echo hi"}],"ui":{"entry":"./ui/index.html"}}`
+	m, err := ParsePluginManifest(raw)
+	if err != nil {
+		t.Fatalf("valid ui manifest rejected: %v", err)
+	}
+	if m.UI == nil || m.UI.Entry != "ui/index.html" || m.UI.Title != "界面演示" || m.UI.Icon != "puzzle" {
+		t.Fatalf("ui defaults not normalized: %+v", m.UI)
+	}
+	bad := []string{
+		`{"id":"ui-bad","name":"x","version":"1.0.0","type":"remote","actions":[{"id":"a","name":"a","command":"echo"}],"ui":{"entry":"ui/index.html","unknown":1}}`,
+		`{"id":"ui-bad","name":"x","version":"1.0.0","type":"remote","actions":[{"id":"a","name":"a","command":"echo"}],"ui":{"entry":"../x.html"}}`,
+		`{"id":"ui-bad","name":"x","version":"1.0.0","type":"remote","actions":[{"id":"a","name":"a","command":"echo"}],"ui":{"entry":"ui/index.js"}}`,
+		`{"id":"ui-bad","name":"x","version":"1.0.0","type":"remote","actions":[{"id":"a","name":"a","command":"echo"}],"ui":{}}`,
+	}
+	for _, item := range bad {
+		if _, err := ParsePluginManifest(item); err == nil {
+			t.Errorf("invalid ui manifest should be rejected: %s", item)
+		}
+	}
+	jsonManifest := `{"id":"ui-json","name":"x","version":"1.0.0","type":"remote","actions":[{"id":"a","name":"a","command":"echo"}],"ui":{"entry":"ui/index.html"}}`
+	if _, _, err := ParsePluginPackage("plugin.json", []byte(jsonManifest)); err == nil {
+		t.Fatal("json-only plugin with ui entry should be rejected")
+	}
+
+	svc, _, _ := pluginTestEnv(t)
+	manifest := map[string]any{
+		"id": "ui-local", "name": "界面本地插件", "version": "1.0.0", "type": "local",
+		"ui": map[string]any{"entry": "ui/index.html", "title": "界面本地插件", "icon": "terminal"},
+		"actions": []map[string]any{{
+			"id": "hello", "name": "问候", "entry": "bin/hello.sh",
+		}},
+	}
+	zipData := makeTestPluginZip(t, manifest, map[string]string{
+		"bin/hello.sh":  "#!/bin/sh\necho hi\n",
+		"ui/index.html": "<!doctype html><html><body>plugin ui</body></html>",
+	})
+	p, _, err := svc.InstallFromData("ui-local.zip", zipData)
+	if err != nil {
+		t.Fatalf("install plugin with ui: %v", err)
+	}
+	html, err := svc.ReadUIHTML(p)
+	if err != nil || !strings.Contains(html, "plugin ui") {
+		t.Fatalf("ReadUIHTML failed: %v html=%q", err, html)
+	}
+	missing := makeTestPluginZip(t, manifest, map[string]string{"bin/hello.sh": "#!/bin/sh\necho hi\n"})
+	if _, _, err := svc.InstallFromData("ui-local.zip", missing); err == nil {
+		t.Fatal("zip with missing ui entry should be rejected")
+	}
+	if _, err := svc.ReadUIHTML(&model.Plugin{Key: "ui-local", ManifestJSON: `{"id":"ui-local","name":"x","version":"1.0.0","type":"local","actions":[{"id":"a","name":"a","entry":"bin/a.sh"}]}`}); err == nil {
+		t.Fatal("plugin without ui should fail ReadUIHTML")
 	}
 }
 
@@ -184,14 +280,14 @@ func TestPluginPackageRejectsZipSlipAndMissingEntry(t *testing.T) {
 	svc, _, _ := pluginTestEnv(t)
 	// 包含 ../ 路径的 zip
 	slip := makeTestPluginZip(t, map[string]any{
-		"id": "slip-test", "name": "x", "actions": []map[string]any{{"id": "a", "name": "a", "command": "echo hi"}},
+		"id": "slip-test", "name": "x", "version": "1.0.0", "type": "remote", "actions": []map[string]any{{"id": "a", "name": "a", "command": "echo hi"}},
 	}, map[string]string{"../evil.txt": "bad"})
 	if _, _, err := svc.InstallFromData("slip.zip", slip); err == nil {
 		t.Fatal("zip slip path should be rejected")
 	}
 	// 本地插件缺少入口
 	missing := makeTestPluginZip(t, map[string]any{
-		"id": "missing-entry", "name": "x", "type": "local",
+		"id": "missing-entry", "name": "x", "version": "1.0.0", "type": "local",
 		"actions": []map[string]any{{"id": "a", "name": "a", "entry": "bin/nope.sh"}},
 	}, map[string]string{"other.txt": "x"})
 	if _, _, err := svc.InstallFromData("missing.zip", missing); err == nil {
@@ -199,7 +295,7 @@ func TestPluginPackageRejectsZipSlipAndMissingEntry(t *testing.T) {
 	}
 	// 纯 JSON 不支持本地类型
 	raw, _ := json.Marshal(map[string]any{
-		"id": "json-local", "name": "x", "type": "local",
+		"id": "json-local", "name": "x", "version": "1.0.0", "type": "local",
 		"actions": []map[string]any{{"id": "a", "name": "a", "entry": "bin/x.sh"}},
 	})
 	if _, _, err := svc.InstallFromData("plugin.json", raw); err == nil {

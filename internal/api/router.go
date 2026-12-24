@@ -56,6 +56,7 @@ func NewRouter(cfg *config.Config, db *gorm.DB, execSvc *service.ExecService, de
 		api.GET("/plugins", h.listPlugins)
 		api.GET("/plugins/runs", h.listPluginRuns)
 		api.GET("/plugins/runs/:id", h.getPluginRun)
+		api.GET("/plugins/:id/ui", h.getPluginUI)
 
 		write := api.Group("")
 		write.Use(middleware.RequireRole(model.RoleAdmin, model.RoleOperator))

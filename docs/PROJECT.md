@@ -1,6 +1,6 @@
 # OpsDeck 项目文档
 
-> 文档版本：2026-12-23  
+> 文档版本：2026-12-24
 > 对应代码：本仓库当前版本（Go 1.27.5 / 单二进制 + 内嵌前端）
 
 ## 1. 项目概述
@@ -32,14 +32,14 @@ OpsDeck 是一个单二进制、开箱即用的轻量运维平台，面向中小
 | 跳板路由 | 按主机、分组（含子分组）或 IP/CIDR 网段指定跳板机；优先级：主机 > 分组（子分组优先，沿父级继承）> 网段（最长前缀优先）；跳板机本身支持递归跳板（最多 5 级），保存时校验循环引用与层级；仅作用于 SSH 类功能 |
 | Web 终端 | 基于 xterm.js + WebSocket + SSH PTY；左侧主机目录树（仅 SSH 主机，按分组层级、可折叠 / 搜索 / 刷新），点击主机直接连接，支持多主机标签页同时会话；窗口大小同步；终端页内置 SFTP 文件传输（目录浏览、上传多选、下载，单文件上限 1 GiB） |
 | 操作记录 | 记录 Web 终端与 RDP 远程桌面会话。Web 终端记录主机、登录用户、平台操作人、起止时间、逐行命令与完整终端输出（含 ANSI 流），支持 xterm 只读回放，单会话输出最多 1 MiB；RDP 记录主机、Windows 用户、平台操作人、起止时间、时长、分辨率、断开原因与浏览器内录制的桌面画面（分片存储，支持视频回放，单会话录像上限 512 MiB）；支持按协议筛选、搜索、详情查看与删除；保存期限可配置并自动清理（含录像分片） |
-| RDP 远程桌面 | 浏览器内原生 RDP（内嵌 IronRDP WASM，约 4.9 MiB）；左侧 RDP 主机目录树（仅 RDP 主机，分组层级、折叠 / 搜索 / 刷新）；点击主机自动连接；支持断开 / 重连、分辨率选择（1024×768 至 3840×2160，连接中切换失败自动重连生效）、画布等比自适应窗口、键盘 / 鼠标 / 滚轮输入；支持基于 RDP 剪贴板的文件传输（Ctrl+V 上传、Ctrl+C 下载）；通过后端 RDCleanPath WebSocket 代理转发到目标 3389 |
+| RDP 远程桌面 | 浏览器内原生 RDP（内嵌 IronRDP WASM，约 4.9 MiB）；左侧 RDP 主机目录树（仅 RDP 主机，分组层级、折叠 / 搜索 / 刷新）；点击主机自动连接；支持断开 / 重连、分辨率选择（1024×768 至 3840×2160，连接中切换失败自动重连生效）、画布等比自适应窗口、键盘 / 鼠标 / 滚轮输入；支持基于 RDP 剪贴板的文件传输（Ctrl+V 上传、Ctrl+C 下载）；支持本地 ↔ 远程 Windows 双向文本剪贴板同步；通过后端 RDCleanPath WebSocket 代理转发到目标 3389 |
 | 一键部署 | 模板类型：`shell`（多步骤命令、`{{dir}}` / `{{file:相对路径}}` 占位符）与 `docker-compose`（Compose 操作、项目名、主 Compose 文件、额外参数、挂载目录 / 文件、自动生成 override 文件）；支持模板文件 / 目录上传；可设置远程部署目录；按主机或分组部署，主机并发、单机步骤顺序执行；实时轮询查看每台主机每步输出、退出码与耗时 |
 | 批量执行 | 按主机或分组筛选并勾选目标，最多 16 并发执行 Shell 命令；单条命令超时 60 秒；记录每台主机输出、退出码、耗时，支持执行历史与详情查看 |
 | 定时任务 | 标准 5 段 Cron（分 时 日 月 周，使用服务器本地时区）；目标支持分组或主机；支持启用 / 停用、立即执行、查看上次运行状态 |
 | 主机监测 | 后台每 30 秒 TCP 探测主机端口（SSH 默认 22，命中跳板路由时经跳板探测；RDP 默认 3389 直接探测），维护在线 / 离线 / 未知状态与最近在线时间 |
 | 工作台 | 主机总数 / 在线率 / 今日执行 / 定时任务统计，分组在线情况，最近执行与最近审计 |
 | 审计日志 | 记录登录成功 / 失败、主机与分组变更、跳板路由、批量执行、定时任务、部署模板与部署操作、SFTP 上传 / 下载、RDP 代理连接 / 超时、删除操作记录、系统设置修改、用户变更等；支持筛选、分页 |
-| 插件中心 | 按需上传安装扩展插件：支持 `.zip`（根目录 `plugin.json` + 可选脚本文件）或仅远程动作的 `.json`；`remote` 类型在所选 SSH 主机执行命令（支持跳板路由、参数 Shell 转义、RDP 主机不可选），`local` 类型在平台服务器执行插件包内脚本 / 二进制（仅管理员）；支持启停、同 id 升级、卸载、运行历史与结果查看；示例插件见 `examples/plugins/` |
+| 插件中心 | 只负责插件安装、升级、启停与卸载：支持 `.zip`（根目录 `plugin.json` + 可选脚本 / `ui` 管理页面）或仅远程动作的 `.json`；插件启用后在左侧「扩展」导航生成独立功能入口，声明 `ui.entry` 的插件加载自带单文件 HTML 管理页面，其余插件由平台自动生成通用动作页；`remote` 类型在所选 SSH 主机执行命令（支持跳板路由、参数 Shell 转义、RDP 主机不可选），`local` 类型在平台服务器执行插件包内脚本 / 二进制（仅管理员）；示例插件见 `examples/plugins/` |
 | 系统设置 | 仅管理员：操作记录保存时间（0-3650 天，0 = 永久保留；保存时清理 + 每小时自动清理）、会话无操作超时时间（0-1440 分钟，0 = 不限制；对 Web 终端与 RDP 桌面生效，已连接会话数秒内生效）；支持手动立即清理过期记录 |
 | 用户与角色 | `admin` 管理员 / `operator` 操作员 / `viewer` 只读成员；JWT 登录（24 小时有效）；支持修改密码、管理员用户管理 |
 
@@ -114,7 +114,8 @@ flowchart LR
 5. 后端转发 X.224 协商，完成到 RDP 服务器的 TLS 握手，并把服务器证书链通过 RDCleanPath Response 交回 WASM 客户端；
 6. 双向转发 WebSocket 二进制帧 ↔ TLS 连接；
 7. 前端在 canvas 渲染远程桌面，绑定键鼠/滚轮输入；分辨率切换优先走 Display Control（`session.resize`），未生效则自动断开并以新分辨率重连；
-8. 通过 CLIPRDR 扩展实现文件传输：上传 = `initiate_file_copy` 写入远程剪贴板后由 Windows 粘贴时按需回传文件内容；下载 = 远程 Ctrl+C 后回调文件列表，前端请求文件大小 / 内容并触发浏览器下载。
+8. 文本剪贴板同步：WASM 的 `remoteClipboardChangedCallback` 回调远程复制的文本，前端优先通过 `navigator.clipboard.writeText` 写回本机（不再等待本机剪贴板读取）；写回失败会保留待同步内容，在页面重新聚焦 / 可见时重试；剪贴板读写带超时保护，避免未完成的 Promise 卡住后续同步；前端在 RDP 连接期间每 500ms 用 `navigator.clipboard.readText` 轮询本机剪贴板，变化时调用 `session.onClipboardPaste(ClipboardData)` 推送到远程；`forceClipboardUpdateCallback` 在通道就绪时发送当前本机文本；写回远程的文本会记入 `lastLocal` 避免回环；仅支持纯文本，浏览器需处于 HTTPS / localhost 安全上下文并允许剪贴板权限；浏览器要求页面有焦点时才能写剪贴板，复制后若已切走窗口，回到 OpsDeck 页面会自动补写；
+9. 通过 CLIPRDR 扩展实现文件传输：上传 = `initiate_file_copy` 写入远程剪贴板后由 Windows 粘贴时按需回传文件内容；下载 = 远程 Ctrl+C 后回调文件列表，前端请求文件大小 / 内容并触发浏览器下载。
 
 #### 一键部署
 
@@ -136,7 +137,9 @@ flowchart LR
 ├── README.md                    # 项目说明与快速上手
 ├── docs/
 │   ├── PROJECT.md               # 本文档（项目文档）
-│   └── DEPLOYMENT.md            # 部署文档
+│   ├── DEPLOYMENT.md            # 部署文档
+│   ├── PLUGIN_STANDARD.md       # OpsDeck 插件标准 v1.1（清单 / 打包 / ui 页面 / 执行契约）
+│   └── plugin.schema.json       # 插件清单 JSON Schema（Draft 2020-12）
 ├── internal/
 │   ├── api/                     # Gin 路由与 HTTP / WebSocket 处理器
 │   │   ├── router.go            # 路由注册、登录、内嵌静态资源服务
@@ -178,7 +181,7 @@ flowchart LR
 │       ├── settings.go          # 系统设置读写、操作记录清理、会话超时读取
 │       ├── plugin.go            # 插件包解析、安装 / 卸载、远程 / 本地动作执行
 │       └── record_cleaner.go    # 操作记录定时清理
-├── examples/plugins/            # 插件示例（disk-check.json、local-demo/）
+├── examples/plugins/            # 插件示例（disk-check.json、local-demo/、esxi-manager/ ESXi 管理本地插件）
 └── web/                         # 内嵌前端
     ├── embed.go                 # //go:embed index.html app.js style.css vendor
     ├── index.html
@@ -347,6 +350,7 @@ flowchart LR
 - 代理强制使用数据库登记的主机地址，不信任客户端 `destination`，避免成为任意 TCP 代理；
 - 后端对 RDP 服务器 TLS 证书不校验（RDP 常见自签名证书），证书链回传浏览器端 WASM；
 - 分辨率选择：`1024×768` 至 `3840×2160` 共 11 档并记住上次选择；连接前决定初始 `DesktopSize`，连接中优先 `session.resize`，1.2 秒内未生效自动断开并以新分辨率重连；重连后被服务端限制为较低分辨率时提示实际分辨率；
+- 文本剪贴板同步基于 CLIPRDR 的文本格式：远程复制由 `remoteClipboardChangedCallback` 取回并**优先**写入本机剪贴板；写回失败会保留 `pendingRemote`，在窗口重新聚焦 / 标签页恢复时立即重试，读写 Promise 有超时保护；本机复制由前端每 500ms 轮询（`rdpClipState`）并在窗口聚焦 / 标签页恢复时立即检查，调用 `session.onClipboardPaste` 推送 `text/plain`；需在 HTTPS 或 localhost 下访问且浏览器允许剪贴板权限，否则会 toast 提示并跳过同步；Chrome 要求当前页面有焦点才能写剪贴板，因此复制后请稍候或回到 OpsDeck 页面让内容补写到本机剪贴板；
 - 文件传输依赖 CLIPRDR 通道（`files_available_callback`、`file_contents_request_callback`、`file_contents_response_callback` 及 `initiate_file_copy` / `request_file_contents` / `submit_file_contents` 扩展）；不支持文件夹下载，大文件占用浏览器内存；
 - RDP 主机不进入 Web 终端目录，也不参与 SSH 批量执行 / 定时任务 / 一键部署目标；监测使用直接 TCP 3389 探测。
 
@@ -360,15 +364,18 @@ flowchart LR
 
 ### 7.7 插件中心
 
-- **插件包格式**：`.zip` 根目录（或单层子目录）包含 `plugin.json`，可附带脚本 / 文件；也支持仅含远程动作的 `.json` 清单。ZIP 限制：不允许符号链接 / 路径穿越，最多 200 个文件，解压后 ≤ 50 MiB，上传 ≤ 20 MiB；插件文件解压到 `OPS_PLUGIN_DIR`（默认数据库同目录 `plugins/<id>/`）。
-- **清单结构**：`id`（小写字母开头，2-49 位小写字母/数字/-/_）、`name`、`version`、`description`、`author`、`icon`、`type`（`remote` / `local`，默认 `remote`）、`actions`（1-20 个）；动作包含 `id`、`name`、`description`、超时（1-300 秒，默认 60）、`fields`（文本 / 下拉）以及：
-  - `remote`：`command` 命令模板，`{{参数key}}` 占位符（安装时校验只能引用已定义参数；执行时服务端自动做 POSIX Shell 单引号转义，防命令注入）；
-  - `local`：`entry` 插件包内可执行文件相对路径、`args` 参数模板；安装时校验入口存在并设置可执行权限。
+- **标准文档**：插件开发、打包、安装与执行的强制规则统一以 [PLUGIN_STANDARD.md](PLUGIN_STANDARD.md)（**OpsDeck 插件标准 v1.1**）为准，机器可读清单约束见 [plugin.schema.json](plugin.schema.json)。页面「插件中心 → 插件标准」提供摘要；服务端按同一规则做严格校验。
+- **插件页面与入口**：插件中心只做生命周期管理（安装 / 升级 / 启停 / 卸载），不承载动作执行或运行记录。每个已启用插件都会出现在左侧「扩展」导航并拥有独立功能页：可选顶层字段 `ui`（`entry` 必填，为 ZIP 内单文件 `.html`，≤2 MiB；`title`、`icon` 可选）声明自带管理页面，由平台以同源 `iframe.srcdoc` 托管，页面通过 `window.parent.OpsDeckPlugins.runAction(pluginId, actionId, params)` 调用本插件动作（沿用当前用户权限、运行记录与审计）；未声明 `ui` 的插件由平台按 `actions` 自动生成通用功能页。`api.GET /api/plugins/:id/ui` 返回 `{html}`，停用插件对非管理员不可见 / 不可访问；纯 `.json` 清单不能声明 `ui`。示例：`esxi-manager` 通过 `ui/index.html` 提供 ESXi 管理控制台，支持多台 ESXi 主机配置与切换、主机概览、ESXi Host Client 风格虚拟机清单 / 详情、电源、编辑设置、树形快照管理（含全部删除与整合快照）、创建 / 克隆 / 注册 / 注销 / 删除和存储概览。
+- **插件包格式**：`.zip` 根目录（或单层子目录）包含 `plugin.json`（兼容 `manifest.json`），可附带脚本 / 文件；仅含远程动作的插件可直接上传单个 `.json` 清单，`local` 插件必须使用包含入口文件的 ZIP。ZIP 不允许符号链接、加密、绝对路径、路径穿越或规范化后的重复路径；安装文件（含清单）最多 200 个，清单 ≤ 512 KiB，解压后总计 ≤ 50 MiB，上传 ≤ 20 MiB；插件文件安装到 `OPS_PLUGIN_DIR/<id>/`（默认数据库同目录 `plugins/<id>/`），入口与带可执行位文件权限 `0755`，其余 `0644`。
+- **清单结构**：严格 JSON 对象，未知字段、字段类型错误或多余内容会被拒绝。必填 `id`（小写字母开头，2-49 位小写字母/数字/`-`/`_`）、`name`（≤64 字符）、`version`（SemVer 2.0.0，≤32 字符）、`type`（必须显式填写 `remote` 或 `local`）、`actions`（1-20 个，动作 `id` 唯一）；可选 `description`（≤500 字符）、`author`（≤64 字符）、`icon`（内置图标名，默认 `puzzle`）。动作包含 `id`（字母或数字开头，1-49 位字母/数字/`-`/`_`）、`name`、`description`、`timeout_seconds`（1-300 整数秒，默认 60）、`fields`（最多 20 个），以及：
+  - 输入参数：`key` 必须是小写 snake_case（`^[a-z][a-z0-9_]{0,31}$`），`type` 为 `text` / `select`，可选 `label`、`default`、`placeholder`、`required`；`select` 必须提供 1-100 个 `options`，默认值必须属于选项，`text` 禁止定义 `options`。运行时未知参数、缺失必填项、非法选项值、含 NUL 或超过 4000 字符的值均被拒绝。
+  - `remote`：必须定义 `command`（≤8000 字节），禁止 `entry` / `args`；`{{参数key}}` 占位符只能引用已声明参数，执行时服务端自动做 POSIX Shell 单引号转义，插件不得自行加引号。
+  - `local`：必须定义 `entry`（包内相对路径，不能是清单文件，安装时校验入口文件存在且为常规文件），可选 `args`（最多 20 项，每项 ≤1000 字符，可含占位符）；禁止 `command`。
 - **执行**：
-  - 远程动作：仅可选 SSH 主机（排除 RDP 主机），同一动作最多 100 台主机、16 并发，经 `HostDialer` 自动走跳板路由，单主机输出超过 100 KiB 截断存储；同步返回并按主机展示结果；
-  - 本地动作：仅 admin 可运行；不经过 Shell，直接以参数数组执行入口文件，工作目录为插件目录；标准输入传入参数 JSON，并提供环境变量 `PLUGIN_ID`、`PLUGIN_ACTION`、`PLUGIN_DIR`、`PLUGIN_PARAMS`、`PLUGIN_PARAM_<KEY>`；输出上限 256 KiB；
+  - 远程动作：仅可选 SSH 主机（排除 RDP 主机），同一动作最多 100 台主机、16 并发，经 `HostDialer` 自动走跳板路由，每台主机独立使用动作超时，成功以退出码 0 判定，单主机输出超过 100 KiB 截断存储；同步返回并按主机展示结果；
+  - 本地动作：仅 admin 可运行；以服务进程系统账号运行，不经过 Shell，直接以参数数组（占位符原值替换，每个 `args` 元素对应一个 argv）执行入口文件，工作目录为插件目录；标准输入传入最终参数 JSON，并追加环境变量 `PLUGIN_ID`、`PLUGIN_ACTION`、`PLUGIN_DIR`、`PLUGIN_PARAMS`、`PLUGIN_PARAM_<KEY>`（键转大写）；输出上限 256 KiB，超时终止入口进程并记为失败；退出码 0 成功；
   - 每次运行写入 `plugin_runs`，记录操作人、参数、各目标状态 / 退出码 / 输出 / 耗时；整体状态为 success / partial / failed。
-- **权限与审计**：插件上传、启停、卸载仅 admin；远程动作 admin / operator 可运行，viewer 只读且不可运行；本地动作仅 admin。安装 / 升级 / 启停 / 卸载 / 运行均写审计日志（不记录参数值）。禁用插件对普通用户不可见且不可运行。
+- **生命周期、权限与审计**：新安装默认启用；同 `id` 上传视为升级，替换文件与元数据、保留启用状态与历史运行记录，建议按 SemVer 递增版本；卸载删除插件文件、插件记录与全部运行历史。插件上传、启停、卸载仅 admin；远程动作 admin / operator 可运行，viewer 只读且不可运行；本地动作仅 admin。安装 / 升级 / 启停 / 卸载 / 运行均写审计日志（不记录参数值，但最终参数与输出会保存在运行记录中）。禁用插件对普通用户不可见且不可运行。插件无签名与沙箱，仅安装可信插件，禁止通过参数或输出传递敏感信息；自带 `ui` 页面同样在与宿主同源的浏览器上下文中运行，仅允许安装可信插件。
 
 ### 7.8 系统设置与清理
 
@@ -415,7 +422,7 @@ make test    # go test ./...
 - **单实例部署**：SQLite 单连接、进程内调度与监测，面向单副本；多副本需替换数据库并解决调度单例问题。
 - **命令超时**：批量执行单条命令 60 秒超时；部署单步命令 10 分钟超时，单步输出超过 5 万字符截断。
 - **RDP 安全**：RDP 凭据经 `/api/hosts/:id/rdp-credentials` 返回明文给浏览器用于登录，公网部署必须启用 HTTPS/WSS；后端对 RDP 服务器证书不校验；RDP 代理直连目标 3389，不走 SSH 跳板。
-- **RDP 显示与文件传输**：浏览器需支持 WebAssembly；虚拟机虚拟显卡可能限制最大分辨率（例如仅支持 1280×720），需在宿主机调整虚拟显卡或安装增强驱动；文件传输基于远程剪贴板（CLIPRDR），不支持文件夹，依赖 Windows 未禁用剪贴板重定向，大文件占用浏览器内存。
+- **RDP 显示与文件传输**：浏览器需支持 WebAssembly；虚拟机虚拟显卡可能限制最大分辨率（例如仅支持 1280×720），需在宿主机调整虚拟显卡或安装增强驱动；文本剪贴板同步需要 HTTPS / localhost 安全上下文并允许浏览器剪贴板权限，仅支持纯文本；文件传输基于远程剪贴板（CLIPRDR），不支持文件夹，依赖 Windows 未禁用剪贴板重定向，大文件占用浏览器内存。
 - **操作记录**：全屏 TUI 程序按键只能按行部分识别；Web 终端单会话输出最多 1 MiB；RDP 录像由浏览器端 MediaRecorder 录制画布并分片上传，单会话最多 512 MiB，浏览器不支持录制时仅保存会话元数据；清理策略仅删除已结束且过期的记录。
 - **插件安全**：`local` 插件在平台服务器以服务进程身份运行任意插件包内可执行文件，仅管理员可安装与执行，请只安装可信插件；`remote` 插件命令由管理员定义并在目标 SSH 主机以主机登录用户执行，参数会自动转义但命令模板本身需谨慎编写；插件文件与数据库一样需要纳入备份与权限保护。
 - **依赖许可**：前端内嵌 xterm.js（MIT）与 IronRDP WASM（MIT，许可证文件见 `web/vendor/`）。

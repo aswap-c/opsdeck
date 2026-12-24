@@ -23,13 +23,18 @@ import (
 )
 
 type testSSH struct {
-	name     string
-	addr     string
-	port     int
-	forwards int64
+	name      string
+	addr      string
+	port      int
+	forwards  int64
+	osRelease string
 }
 
 func startTestSSH(t *testing.T, name, user, pass string) *testSSH {
+	return startTestSSHWithOS(t, name, user, pass, "")
+}
+
+func startTestSSHWithOS(t *testing.T, name, user, pass, osRelease string) *testSSH {
 	t.Helper()
 	_, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
@@ -44,7 +49,7 @@ func startTestSSH(t *testing.T, name, user, pass string) *testSSH {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = ln.Close() })
-	ts := &testSSH{name: name, addr: ln.Addr().String()}
+	ts := &testSSH{name: name, addr: ln.Addr().String(), osRelease: osRelease}
 	_, portStr, _ := net.SplitHostPort(ts.addr)
 	ts.port, _ = strconv.Atoi(portStr)
 
@@ -106,6 +111,11 @@ func (ts *testSSH) handleSession(newCh ssh.NewChannel) {
 		var payload struct{ Command string }
 		_ = ssh.Unmarshal(req.Payload, &payload)
 		_ = req.Reply(true, nil)
+		if ts.osRelease != "" && strings.Contains(payload.Command, "/etc/os-release") {
+			_, _ = fmt.Fprint(ch, ts.osRelease)
+			_, _ = ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{0}))
+			return
+		}
 		_, _ = fmt.Fprintf(ch, "server=%s cmd=%s\n", ts.name, payload.Command)
 		_, _ = ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{0}))
 		return

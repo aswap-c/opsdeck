@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"mime/multipart"
 	"net/http"
+	"strings"
 	"testing"
 
 	"opsplatform/internal/auth"
@@ -187,5 +188,45 @@ func TestPluginsAPI(t *testing.T) {
 	env.db.Model(&model.AuditLog{}).Where("action IN ?", []string{"安装插件", "更新插件", "运行插件", "停用插件", "卸载插件"}).Count(&audits)
 	if audits < 5 {
 		t.Fatalf("expected plugin audit logs, got %d", audits)
+	}
+}
+
+func TestPluginUIPageAPI(t *testing.T) {
+	env := newRDPTestEnv(t)
+	manifest := map[string]any{
+		"id": "ui-api", "name": "界面 API 插件", "version": "1.0.0", "type": "local",
+		"ui": map[string]any{"entry": "ui/index.html", "title": "界面 API 插件", "icon": "terminal"},
+		"actions": []map[string]any{{
+			"id": "hello", "name": "问候", "entry": "bin/hello.sh",
+		}},
+	}
+	zipData := makeAPIPluginZip(t, manifest, map[string]string{
+		"bin/hello.sh":  "#!/bin/sh\necho hi\n",
+		"ui/index.html": "<!doctype html><html><body>my plugin page</body></html>",
+	})
+	status, out := env.uploadPlugin(t, env.token, "ui-api.zip", zipData)
+	if status != http.StatusOK {
+		t.Fatalf("upload plugin with ui failed: status=%d out=%v", status, out)
+	}
+	ui, _ := out["ui"].(map[string]any)
+	if ui == nil || ui["entry"] != "ui/index.html" || ui["title"] != "界面 API 插件" {
+		t.Fatalf("plugin view should expose ui metadata: %v", out["ui"])
+	}
+	id := uint(out["id"].(float64))
+	status, out = env.do(t, http.MethodGet, "/api/plugins/"+strconvUint(id)+"/ui", env.token, nil)
+	if status != http.StatusOK || !strings.Contains(out["html"].(string), "my plugin page") {
+		t.Fatalf("get plugin ui failed: status=%d out=%v", status, out)
+	}
+	// 纯 JSON 清单不能声明 ui 页面
+	raw := []byte(`{"id":"ui-json-api","name":"x","version":"1.0.0","type":"remote","actions":[{"id":"a","name":"a","command":"echo"}],"ui":{"entry":"ui/index.html"}}`)
+	status, _ = env.uploadPlugin(t, env.token, "plugin.json", raw)
+	if status != http.StatusBadRequest {
+		t.Fatalf("json plugin with ui should be rejected, got %d", status)
+	}
+	// ZIP 缺少 ui 入口文件应拒绝安装
+	missing := makeAPIPluginZip(t, manifest, map[string]string{"bin/hello.sh": "#!/bin/sh\necho hi\n"})
+	status, _ = env.uploadPlugin(t, env.token, "ui-api.zip", missing)
+	if status != http.StatusBadRequest {
+		t.Fatalf("zip plugin missing ui entry should be rejected, got %d", status)
 	}
 }

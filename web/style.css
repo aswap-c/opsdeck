@@ -127,6 +127,21 @@ a:hover { text-decoration: underline; }
   border-radius: 0 3px 3px 0;
   background: #6f8bff;
 }
+.nav-session-badge {
+  margin-left: auto;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(111, 139, 255, .35);
+  color: #dbe4ff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+  flex: 0 0 auto;
+}
+.nav-session-badge[hidden] { display: none; }
 
 .sidebar-foot { display: flex; align-items: center; gap: 10px; padding: 12px 4px 2px; border-top: 1px solid rgba(255, 255, 255, .07); }
 .avatar {
@@ -315,6 +330,37 @@ tr.row-active:hover { background: #e9eeff; }
 .tag-indigo { background: var(--primary-soft); color: #3e5be4; }
 .tag-green { background: var(--green-soft); color: #047857; }
 .tag-red { background: var(--red-soft); color: #b91c1c; }
+
+/* 主机资产：系统图标与协议标记 */
+.host-name-cell { display: flex; align-items: center; gap: 10px; min-width: 190px; }
+.host-os-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 34px;
+  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, .05);
+}
+.host-os-icon svg { width: 20px; height: 20px; display: block; }
+.host-os-icon.os-windows { background: #eef5ff; color: #1677ff; }
+.host-os-icon.os-centos { background: #28225f; color: #fff; }
+.host-os-icon.os-ubuntu { background: #fff1e6; color: #e95420; }
+.host-os-icon.os-linux { background: #f3f4f6; color: #111827; }
+.host-name-main { min-width: 0; }
+.host-name-line { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; }
+.host-proto-tag {
+  margin: 0;
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: .03em;
+  line-height: 1.6;
+}
+.host-proto-tag.ssh { background: #eaf2ff; color: #2563eb; }
+.host-proto-tag.rdp { background: #fff4dc; color: #b45309; }
 
 .inline-code {
   font-family: var(--mono);
@@ -1219,9 +1265,8 @@ textarea.deploy-step-textarea:focus { border: none; box-shadow: none; }
 .term-tree-host { display: flex; align-items: center; gap: 7px; width: 100%; border: none; background: transparent; border-radius: 7px; padding: 5px 6px; cursor: pointer; text-align: left; font-family: inherit; color: var(--text); }
 .term-tree-host:hover { background: #eef2fa; }
 .term-tree-host.active { background: var(--primary-soft); }
-.term-tree-host-icon { display: inline-flex; color: var(--text-3); flex: 0 0 15px; }
-.term-tree-host-icon svg { width: 15px; height: 15px; }
-.term-tree-host.active .term-tree-host-icon { color: var(--primary); }
+.term-tree-os-icon { width: 24px; height: 24px; flex: 0 0 24px; border-radius: 7px; }
+.term-tree-os-icon svg { width: 14px; height: 14px; }
 .term-tree-hostmain { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .term-tree-hostname { font-size: 12.5px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.35; }
 .term-tree-host.active .term-tree-hostname { color: #3e5be4; }
@@ -1414,6 +1459,27 @@ textarea.deploy-step-textarea:focus { border: none; box-shadow: none; }
 .plugin-card-actions .btn.sm { padding: 5px 9px; font-size: 12px; }
 .plugin-disabled-hint { font-size: 11.5px; color: var(--text-3); }
 .plugin-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px dashed var(--border); padding-top: 9px; margin-top: auto; font-size: 11.5px; }
+.plugin-card-foot-manage { justify-content: flex-start; flex-wrap: wrap; }
+.plugin-card-foot-manage .spacer { flex: 1 1 auto; }
+.plugin-page-link { text-decoration: none; flex: 0 0 auto; }
+
+.plugin-page-shell { height: calc(100vh - 156px); min-height: 480px; display: flex; }
+.plugin-page-frame { width: 100%; height: 100%; border: 1px solid var(--border); border-radius: 14px; background: #f5f8fd; display: block; }
+
+.plugin-generic-page { display: flex; flex-direction: column; gap: 14px; }
+.plugin-generic-head { display: flex; align-items: flex-start; gap: 12px; padding: 16px 18px; }
+.plugin-generic-headmain { min-width: 0; }
+.plugin-generic-name { font-size: 16px; font-weight: 650; color: var(--text); line-height: 1.35; display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.plugin-generic-headmain .muted { font-size: 12.5px; margin-top: 5px; line-height: 1.65; }
+.plugin-generic-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 8px; font-size: 11.5px; }
+.plugin-generic-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.plugin-generic-card { padding: 14px 16px; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.plugin-generic-card-main { min-width: 0; }
+.plugin-generic-title { font-size: 14px; font-weight: 650; color: var(--text); }
+.plugin-generic-desc { font-size: 12.5px; margin-top: 5px; line-height: 1.65; overflow-wrap: anywhere; }
+.plugin-generic-card .btn { flex: 0 0 auto; }
+.plugin-generic-hint { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--text-3); }
+.plugin-generic-hint svg { width: 14px; height: 14px; flex: 0 0 14px; }
 
 .plugin-result-card { margin-bottom: 18px; border-color: #dbe4fb; }
 .plugin-result-card.in-modal { margin: 0; border: none; box-shadow: none; }

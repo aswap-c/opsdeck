@@ -227,7 +227,12 @@ func (c *chainConn) Close() error {
 }
 
 func (d *HostDialer) Dial(host *model.Host, timeout time.Duration) (*ssh.Client, error) {
-	return d.dial(host, timeout, map[uint]bool{}, 0)
+	client, err := d.dial(host, timeout, map[uint]bool{}, 0)
+	if err != nil {
+		return nil, err
+	}
+	d.detectAndSaveHostOS(host, client)
+	return client, nil
 }
 
 // ResolveJumpHost 返回主机命中的跳板机与路由（兼容尚未迁移的旧版 host.JumpHostID 字段）。

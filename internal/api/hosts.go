@@ -384,8 +384,9 @@ func (h *handler) testHost(c *gin.Context) {
 			"status":       model.HostOnline,
 			"last_seen_at": now,
 		})
+		osName := service.ApplyRDPOS(h.db, &host)
 		writeAudit(c, h.db, "测试主机", host.Name+" ("+host.IP+")", "RDP 认证成功（用户："+host.Username+"）")
-		c.JSON(http.StatusOK, gin.H{"ok": true, "message": "RDP 连接成功（账号密码验证通过）", "latency_ms": latency})
+		c.JSON(http.StatusOK, gin.H{"ok": true, "message": "RDP 连接成功（账号密码验证通过）", "latency_ms": latency, "os": osName})
 		return
 	}
 
@@ -399,13 +400,14 @@ func (h *handler) testHost(c *gin.Context) {
 		return
 	}
 	_ = client.Close()
+	osName := host.OS
 	now := time.Now()
 	h.db.Model(&model.Host{}).Where("id = ?", host.ID).Updates(map[string]any{
 		"status":       model.HostOnline,
 		"last_seen_at": now,
 	})
 	writeAudit(c, h.db, "测试主机", host.Name+" ("+host.IP+")", "连接成功")
-	c.JSON(http.StatusOK, gin.H{"ok": true, "message": "连接成功", "latency_ms": latency})
+	c.JSON(http.StatusOK, gin.H{"ok": true, "message": "连接成功", "latency_ms": latency, "os": osName})
 }
 
 type hostCheckReq struct {
@@ -506,7 +508,8 @@ func (h *handler) checkHost(c *gin.Context) {
 			c.JSON(http.StatusOK, gin.H{"ok": false, "message": err.Error(), "latency_ms": latency})
 			return
 		}
-		c.JSON(http.StatusOK, gin.H{"ok": true, "message": "RDP 连接成功（账号密码验证通过）", "latency_ms": latency})
+		osName := service.ApplyRDPOS(h.db, &model.Host{ID: req.HostID})
+		c.JSON(http.StatusOK, gin.H{"ok": true, "message": "RDP 连接成功（账号密码验证通过）", "latency_ms": latency, "os": osName})
 		return
 	}
 	authType := strings.ToLower(strings.TrimSpace(req.AuthType))
@@ -581,7 +584,7 @@ func (h *handler) checkHost(c *gin.Context) {
 		return
 	}
 	_ = client.Close()
-	c.JSON(http.StatusOK, gin.H{"ok": true, "message": "连接成功", "latency_ms": latency})
+	c.JSON(http.StatusOK, gin.H{"ok": true, "message": "连接成功", "latency_ms": latency, "os": host.OS})
 }
 
 // rdpCredentials 返回 RDP 主机的连接凭据（仅 admin/operator，用于浏览器端 RDP 客户端建立桌面会话）。

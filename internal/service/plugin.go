@@ -30,6 +30,7 @@ const (
 	defaultPluginActionTimeoutSecs = 60
 	maxPluginActionTimeoutSecs     = 300
 	maxPluginOutputBytes           = 100 << 10
+	maxPluginUIHTMLBytes           = 2 << 20
 	pluginRunConcurrency           = 16
 	maxPluginRunHosts              = 100
 )
@@ -57,6 +58,14 @@ type PluginAction struct {
 	Fields         []PluginField `json:"fields,omitempty"`
 }
 
+// PluginUI 描述插件自带的管理页面。入口为插件包内的单文件 HTML，
+// 页面中通过 window.parent.OpsDeckPlugins.runAction(pluginKey, actionId, params) 调用插件动作。
+type PluginUI struct {
+	Entry string `json:"entry"`
+	Title string `json:"title,omitempty"`
+	Icon  string `json:"icon,omitempty"`
+}
+
 // PluginManifest 是 plugin.json 的结构。
 type PluginManifest struct {
 	ID          string         `json:"id"`
@@ -67,6 +76,7 @@ type PluginManifest struct {
 	Icon        string         `json:"icon,omitempty"`
 	Type        string         `json:"type,omitempty"`
 	Actions     []PluginAction `json:"actions"`
+	UI          *PluginUI      `json:"ui,omitempty"`
 }
 
 // PluginRunResult 是单个目标（主机或本机）的执行结果。
@@ -84,8 +94,9 @@ type PluginRunResult struct {
 var (
 	pluginKeyRe         = regexp.MustCompile(`^[a-z][a-z0-9_-]{1,48}$`)
 	pluginActionIDRe    = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,48}$`)
-	pluginFieldKeyRe    = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]{0,31}$`)
+	pluginFieldKeyRe    = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
 	pluginPlaceholderRe = regexp.MustCompile(`\{\{([a-zA-Z0-9_]+)\}\}`)
+	pluginSemverRe      = regexp.MustCompile(`^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$`)
 )
 
 type pluginFile struct {
@@ -113,16 +124,173 @@ func NewPluginService(db *gorm.DB, dialer *HostDialer, dir string) *PluginServic
 
 func (s *PluginService) Dir() string { return s.dir }
 
-// ParsePluginManifest 解析并规范化清单 JSON。
-func ParsePluginManifest(raw string) (*PluginManifest, error) {
+// ReadUIHTML 读取插件包内声明的单文件管理页面（ui.entry）。
+func (s *PluginService) ReadUIHTML(p *model.Plugin) (string, error) {
+	if p == nil {
+		return "", errors.New("插件不存在")
+	}
+	if !pluginKeyRe.MatchString(p.Key) {
+		return "", errors.New("插件标识无效")
+	}
+	manifest, err := ParsePluginManifest(p.ManifestJSON)
+	if err != nil {
+		return "", errors.New("插件清单损坏，请重新安装插件")
+	}
+	if manifest.UI == nil || strings.TrimSpace(manifest.UI.Entry) == "" {
+		return "", errors.New("该插件未提供管理页面")
+	}
+	rel, err := normalizePluginRelPath(manifest.UI.Entry)
+	if err != nil || rel == "" {
+		return "", errors.New("插件界面入口路径无效")
+	}
+	pluginDir, err := filepath.Abs(filepath.Join(s.dir, p.Key))
+	if err != nil {
+		return "", errors.New("插件目录无效")
+	}
+	entryPath, err := filepath.Abs(filepath.Join(pluginDir, filepath.FromSlash(rel)))
+	if err != nil {
+		return "", errors.New("插件界面入口无效")
+	}
+	check, err := filepath.Rel(pluginDir, entryPath)
+	if err != nil || check == ".." || strings.HasPrefix(check, ".."+string(os.PathSeparator)) || filepath.IsAbs(check) {
+		return "", errors.New("插件界面入口不能超出插件目录")
+	}
+	st, err := os.Lstat(entryPath)
+	if err != nil {
+		return "", errors.New("插件界面文件不存在：" + manifest.UI.Entry)
+	}
+	if st.Mode()&os.ModeSymlink != 0 || !st.Mode().IsRegular() {
+		return "", errors.New("插件界面入口必须是插件目录内的普通文件")
+	}
+	if st.Size() > maxPluginUIHTMLBytes {
+		return "", fmt.Errorf("插件界面文件不能超过 %d MiB", maxPluginUIHTMLBytes>>20)
+	}
+	data, err := os.ReadFile(entryPath)
+	if err != nil {
+		return "", errors.New("读取插件界面文件失败")
+	}
+	if len(data) > maxPluginUIHTMLBytes {
+		return "", fmt.Errorf("插件界面文件不能超过 %d MiB", maxPluginUIHTMLBytes>>20)
+	}
+	return string(data), nil
+}
+
+func unknownPluginJSONField(err error) (string, bool) {
+	if err == nil {
+		return "", false
+	}
+	const prefix = `json: unknown field "`
+	msg := err.Error()
+	i := strings.Index(msg, prefix)
+	if i < 0 {
+		return "", false
+	}
+	rest := msg[i+len(prefix):]
+	j := strings.IndexByte(rest, '"')
+	if j < 0 {
+		return "", false
+	}
+	return rest[:j], true
+}
+
+func pluginObjectKeys(raw []byte, allowed map[string]bool) (map[string]json.RawMessage, error) {
+	var obj map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &obj); err != nil || obj == nil {
+		// 非对象 / null 由后续强类型解码统一报字段类型错误。
+		return nil, nil
+	}
+	for key := range obj {
+		if !allowed[key] {
+			return nil, fmt.Errorf("插件清单包含未知字段：%s", key)
+		}
+	}
+	return obj, nil
+}
+
+// validatePluginManifestKeys 按标准字段名逐层精确校验（区分大小写），
+// 因为 encoding/json 默认会把大小写不同的键当作已知字段的别名。
+func validatePluginManifestKeys(raw []byte) error {
+	top, err := pluginObjectKeys(raw, map[string]bool{
+		"id": true, "name": true, "version": true, "description": true,
+		"author": true, "icon": true, "type": true, "actions": true, "ui": true,
+	})
+	if err != nil || top == nil {
+		return err
+	}
+	if uiRaw, ok := top["ui"]; ok {
+		if _, err := pluginObjectKeys(uiRaw, map[string]bool{
+			"entry": true, "title": true, "icon": true,
+		}); err != nil {
+			return err
+		}
+	}
+	actionsRaw, ok := top["actions"]
+	if !ok {
+		return nil
+	}
+	var actions []json.RawMessage
+	if err := json.Unmarshal(actionsRaw, &actions); err != nil {
+		return nil
+	}
+	actionKeys := map[string]bool{
+		"id": true, "name": true, "description": true, "timeout_seconds": true,
+		"fields": true, "command": true, "entry": true, "args": true,
+	}
+	fieldKeys := map[string]bool{
+		"key": true, "label": true, "type": true, "default": true,
+		"placeholder": true, "required": true, "options": true,
+	}
+	for _, actionRaw := range actions {
+		action, err := pluginObjectKeys(actionRaw, actionKeys)
+		if err != nil {
+			return err
+		}
+		if action == nil {
+			continue
+		}
+		fieldsRaw, ok := action["fields"]
+		if !ok {
+			continue
+		}
+		var fields []json.RawMessage
+		if err := json.Unmarshal(fieldsRaw, &fields); err != nil {
+			continue
+		}
+		for _, fieldRaw := range fields {
+			if _, err := pluginObjectKeys(fieldRaw, fieldKeys); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// decodePluginManifestJSON 按插件标准严格解码清单：拒绝未知字段、末尾多余内容和类型不匹配。
+func decodePluginManifestJSON(raw []byte) (*PluginManifest, error) {
+	if err := validatePluginManifestKeys(raw); err != nil {
+		return nil, err
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
 	var m PluginManifest
-	if err := json.Unmarshal([]byte(raw), &m); err != nil {
-		return nil, errors.New("插件清单不是有效的 JSON")
+	if err := dec.Decode(&m); err != nil {
+		if field, ok := unknownPluginJSONField(err); ok {
+			return nil, fmt.Errorf("插件清单包含未知字段：%s", field)
+		}
+		return nil, errors.New("插件清单不是有效的 JSON，或字段类型不符合插件标准")
+	}
+	if err := dec.Decode(&struct{}{}); err != io.EOF {
+		return nil, errors.New("插件清单只能包含一个 JSON 对象")
 	}
 	if err := NormalizeAndValidateManifest(&m); err != nil {
 		return nil, err
 	}
 	return &m, nil
+}
+
+// ParsePluginManifest 解析并规范化清单 JSON。
+func ParsePluginManifest(raw string) (*PluginManifest, error) {
+	return decodePluginManifestJSON([]byte(raw))
 }
 
 // NormalizeAndValidateManifest 规范化并校验插件清单。
@@ -146,8 +314,11 @@ func NormalizeAndValidateManifest(m *PluginManifest) error {
 	if len([]rune(m.Name)) > 64 {
 		return errors.New("插件名称不能超过 64 个字符")
 	}
-	if len([]rune(m.Version)) > 32 {
-		return errors.New("版本号不能超过 32 个字符")
+	if m.Version == "" {
+		return errors.New("缺少插件版本 version（必须为 SemVer 格式，例如 1.0.0）")
+	}
+	if len([]rune(m.Version)) > 32 || !pluginSemverRe.MatchString(m.Version) {
+		return errors.New("插件版本 version 必须符合 SemVer 2.0.0 且不超过 32 个字符（例如 1.0.0、1.2.0-beta.1）")
 	}
 	if len([]rune(m.Description)) > 500 {
 		return errors.New("插件描述不能超过 500 个字符")
@@ -161,11 +332,32 @@ func NormalizeAndValidateManifest(m *PluginManifest) error {
 	if len(m.Icon) > 32 {
 		return errors.New("图标标识过长")
 	}
-	if m.Type == "" {
-		m.Type = model.PluginTypeRemote
-	}
 	if m.Type != model.PluginTypeRemote && m.Type != model.PluginTypeLocal {
-		return errors.New("插件类型仅支持 remote（远程主机脚本）或 local（平台本地脚本）")
+		return errors.New("缺少插件类型 type，或类型不受支持：仅支持 remote（远程主机脚本）或 local（平台本地脚本）")
+	}
+	if m.UI != nil {
+		entry, err := normalizePluginRelPath(m.UI.Entry)
+		if err != nil || entry == "" {
+			return errors.New("插件界面 ui.entry 必须是有效的插件包内相对路径")
+		}
+		if !strings.HasSuffix(strings.ToLower(entry), ".html") {
+			return errors.New("插件界面 ui.entry 必须指向单文件 .html 页面")
+		}
+		m.UI.Entry = entry
+		m.UI.Title = strings.TrimSpace(m.UI.Title)
+		m.UI.Icon = strings.TrimSpace(m.UI.Icon)
+		if m.UI.Title == "" {
+			m.UI.Title = m.Name
+		}
+		if m.UI.Icon == "" {
+			m.UI.Icon = m.Icon
+		}
+		if len([]rune(m.UI.Title)) > 64 {
+			return errors.New("插件界面标题不能超过 64 个字符")
+		}
+		if len(m.UI.Icon) > 32 {
+			return errors.New("插件界面图标标识过长")
+		}
 	}
 	if len(m.Actions) == 0 {
 		return errors.New("插件至少需要定义一个动作（actions）")
@@ -215,7 +407,7 @@ func NormalizeAndValidateManifest(m *PluginManifest) error {
 			f.Default = strings.TrimSpace(f.Default)
 			f.Placeholder = strings.TrimSpace(f.Placeholder)
 			if f.Key == "" || !pluginFieldKeyRe.MatchString(f.Key) {
-				return fmt.Errorf("动作 %s 的参数 key 无效：%s", a.ID, f.Key)
+				return fmt.Errorf("动作 %s 的参数 key 无效：%s（必须以小写字母开头，仅含小写字母、数字、下划线，长度 1-32）", a.ID, f.Key)
 			}
 			if allowed[f.Key] {
 				return fmt.Errorf("动作 %s 的参数 key 重复：%s", a.ID, f.Key)
@@ -264,11 +456,17 @@ func NormalizeAndValidateManifest(m *PluginManifest) error {
 					return fmt.Errorf("动作 %s 的参数 %s 默认值不在选项中", a.ID, f.Key)
 				}
 			} else {
+				if len(f.Options) > 0 {
+					return fmt.Errorf("动作 %s 的参数 %s 类型为 text，不能定义 options", a.ID, f.Key)
+				}
 				f.Options = nil
 			}
 		}
 		switch m.Type {
 		case model.PluginTypeRemote:
+			if a.Entry != "" || len(a.Args) > 0 {
+				return fmt.Errorf("远程插件动作 %s 不能定义 entry 或 args", a.ID)
+			}
 			if a.Command == "" {
 				return fmt.Errorf("远程插件动作 %s 缺少 command", a.ID)
 			}
@@ -281,9 +479,15 @@ func NormalizeAndValidateManifest(m *PluginManifest) error {
 			a.Entry = ""
 			a.Args = nil
 		case model.PluginTypeLocal:
+			if a.Command != "" {
+				return fmt.Errorf("本地插件动作 %s 不能定义 command", a.ID)
+			}
 			rel, err := normalizePluginRelPath(a.Entry)
 			if err != nil || rel == "" {
 				return fmt.Errorf("本地插件动作 %s 缺少有效的入口文件 entry（插件包内相对路径）", a.ID)
+			}
+			if rel == "plugin.json" || rel == "manifest.json" {
+				return fmt.Errorf("本地插件动作 %s 的入口文件不能是插件清单", a.ID)
 			}
 			a.Entry = rel
 			if len(a.Args) > 20 {
@@ -352,14 +556,14 @@ func ParsePluginPackage(filename string, data []byte) (*PluginManifest, []plugin
 		return parsePluginZip(data)
 	}
 	if ext == ".json" || bytes.HasPrefix(bytes.TrimSpace(data), []byte("{")) {
-		var m PluginManifest
-		if err := json.Unmarshal(data, &m); err != nil {
-			return nil, nil, errors.New("插件清单不是有效的 JSON")
-		}
-		if err := NormalizeAndValidateManifest(&m); err != nil {
+		m, err := decodePluginManifestJSON(data)
+		if err != nil {
 			return nil, nil, err
 		}
-		return &m, nil, nil
+		if m.UI != nil {
+			return nil, nil, errors.New("插件界面 ui 需要随 ZIP 插件包一起提供，纯 .json 清单不能包含 ui")
+		}
+		return m, nil, nil
 	}
 	return nil, nil, errors.New("仅支持上传 .zip 插件包或 .json 清单文件")
 }
@@ -406,11 +610,8 @@ func parsePluginZip(data []byte) (*PluginManifest, []pluginFile, error) {
 	if len(mBytes) > maxPluginManifestBytes {
 		return nil, nil, errors.New("插件清单文件过大")
 	}
-	var m PluginManifest
-	if err := json.Unmarshal(mBytes, &m); err != nil {
-		return nil, nil, errors.New("plugin.json 不是有效的 JSON")
-	}
-	if err := NormalizeAndValidateManifest(&m); err != nil {
+	m, err := decodePluginManifestJSON(mBytes)
+	if err != nil {
 		return nil, nil, err
 	}
 	prefix := ""
@@ -465,6 +666,9 @@ func parsePluginZip(data []byte) (*PluginManifest, []pluginFile, error) {
 		seen[rel] = true
 		files = append(files, pluginFile{rel: rel, data: content, mode: f.Mode()})
 	}
+	if m.UI != nil && !seen[m.UI.Entry] {
+		return nil, nil, fmt.Errorf("插件界面入口文件不存在：%s", m.UI.Entry)
+	}
 	if m.Type == model.PluginTypeLocal {
 		for _, a := range m.Actions {
 			if !seen[a.Entry] {
@@ -472,7 +676,7 @@ func parsePluginZip(data []byte) (*PluginManifest, []pluginFile, error) {
 			}
 		}
 	}
-	return &m, files, nil
+	return m, files, nil
 }
 
 // InstallFromData 安装或升级插件包。返回插件记录与是否为新安装。

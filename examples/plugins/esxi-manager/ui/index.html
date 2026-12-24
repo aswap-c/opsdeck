@@ -1,0 +1,2896 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ESXi 管理</title>
+  <style>
+    :root {
+      --text: #172033;
+      --text-2: #475569;
+      --text-3: #7b8aa5;
+      --border: #e3eaf5;
+      --primary: #4f6ef7;
+      --primary-dark: #3d58d8;
+      --primary-soft: #eef2ff;
+      --panel: #ffffff;
+      --bg: #f5f8fd;
+      --green: #059669;
+      --red: #dc2626;
+      --amber: #b45309;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font: 13.5px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    }
+    .app { padding: 4px 4px 22px; }
+    .hero {
+      display: flex; align-items: center; gap: 14px;
+      padding: 16px 18px;
+      background: linear-gradient(120deg, #edf4ff 0%, #f8fbff 58%, #f1fffb 100%);
+      border: 1px solid #dfe9f8; border-radius: 16px;
+    }
+    .hero-icon {
+      width: 46px; height: 46px; flex: 0 0 46px; border-radius: 13px;
+      display: flex; align-items: center; justify-content: center;
+      color: #fff; background: linear-gradient(135deg, #4f6ef7, #2aa9b7);
+      box-shadow: 0 8px 20px rgba(79, 110, 247, .26);
+    }
+    .hero-icon svg { width: 24px; height: 24px; }
+    .hero-main { flex: 1 1 auto; min-width: 0; }
+    .hero-title { font-size: 19px; font-weight: 700; letter-spacing: -.01em; }
+    .hero-sub { margin-top: 3px; color: var(--text-3); font-size: 12.5px; }
+    .host-add-btn { flex: 0 0 auto; height: 34px; padding: 0 12px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+    .host-picker { flex: 0 1 290px; min-width: 200px; display: flex; flex-direction: column; gap: 3px; }
+    .host-picker[hidden] { display: none !important; }
+    .host-picker label { padding-left: 2px; color: var(--text-3); font-size: 11px; font-weight: 600; letter-spacing: .02em; }
+    .host-picker select {
+      width: 100%; height: 34px; padding: 0 28px 0 10px;
+      border: 1px solid #cfdcf2; border-radius: 9px; background: #fff; color: var(--text);
+      font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
+    }
+    .host-picker select:hover { border-color: #aebfe6; }
+    .host-picker select:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(79, 110, 247, .14); }
+    .host-picker select:disabled { opacity: .65; cursor: wait; }
+    .status-pill {
+      display: inline-flex; align-items: center; gap: 7px;
+      padding: 6px 11px; border-radius: 999px;
+      font-size: 12px; font-weight: 600; white-space: nowrap;
+      background: #ecfdf5; color: #047857; border: 1px solid #d1fae5;
+    }
+    .status-pill .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+    .status-pill.busy { background: #fff7e6; color: var(--amber); border-color: #fde8bf; }
+    .status-pill.error { background: #fef2f2; color: var(--red); border-color: #fecaca; }
+    .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 14px 0; }
+    .stat {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 13px;
+      padding: 12px 14px; min-width: 0;
+    }
+    .stat-label { font-size: 11.5px; color: var(--text-3); letter-spacing: .02em; }
+    .stat-value { margin-top: 5px; font-size: 14px; font-weight: 650; color: var(--text); word-break: break-word; }
+    .stat-sub { margin-top: 3px; font-size: 11.5px; color: var(--text-3); word-break: break-word; }
+    .tabs {
+      display: flex; flex-wrap: wrap; gap: 5px; padding: 5px;
+      background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+      margin-bottom: 13px;
+    }
+    .tab-btn {
+      border: none; background: transparent; color: var(--text-2);
+      font: inherit; font-weight: 600; font-size: 13px;
+      padding: 8px 14px; border-radius: 8px; cursor: pointer;
+    }
+    .tab-btn:hover { background: #f3f6fc; color: var(--text); }
+    .tab-btn.active { background: var(--primary-soft); color: var(--primary-dark); }
+    .panel {
+      display: none; background: var(--panel); border: 1px solid var(--border);
+      border-radius: 14px; padding: 16px 18px 18px;
+    }
+    .panel.active { display: block; }
+    .panel-title { margin: 0; font-size: 15px; font-weight: 700; }
+    .panel-sub { margin: 4px 0 13px; color: var(--text-3); font-size: 12.5px; }
+    .toolbar { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+    .toolbar .muted { color: var(--text-3); font-size: 12.5px; }
+    .form-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(205px, 1fr));
+      gap: 12px; align-items: end;
+    }
+    .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+    .field label { font-size: 12.5px; font-weight: 600; color: var(--text-2); }
+    .field .required { color: var(--red); margin-left: 2px; }
+    .field input, .field select {
+      width: 100%; min-width: 0; height: 36px; padding: 0 10px;
+      border: 1px solid #d9e2f0; border-radius: 8px; background: #fff;
+      font: inherit; color: var(--text); outline: none;
+    }
+    .field input:focus, .field select:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(79,110,247,.12); }
+    .form-actions { display: flex; align-items: center; gap: 8px; }
+    .form-section { margin-top: 18px; padding-top: 16px; border-top: 1px dashed #dce5f2; }
+    .form-section.first { margin-top: 0; padding-top: 0; border-top: none; }
+    .form-section h3 { margin: 0 0 4px; font-size: 14px; font-weight: 650; color: var(--text); }
+    .form-section .section-hint { margin: 0 0 11px; color: var(--text-3); font-size: 12px; line-height: 1.65; }
+    .form-section.danger h3 { color: #b91c1c; }
+    .form-section.danger { border-top-color: #fecaca; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      height: 36px; padding: 0 15px; border-radius: 8px; border: 1px solid #d9e2f0;
+      background: #fff; color: var(--text-2); font: inherit; font-weight: 600; cursor: pointer;
+      white-space: nowrap;
+    }
+    .btn:hover { background: #f6f8fd; color: var(--text); }
+    .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .btn.primary:hover { background: var(--primary-dark); }
+    .btn:disabled { opacity: .55; cursor: not-allowed; }
+    .btn svg { width: 14px; height: 14px; }
+    .notice {
+      margin-bottom: 12px; padding: 9px 12px; border-radius: 9px;
+      background: #fff8eb; border: 1px solid #fde9c2; color: #92400e;
+      font-size: 12.5px; line-height: 1.65;
+    }
+    .output {
+      margin: 14px 0 0; padding: 13px 14px; max-height: 460px; overflow: auto;
+      background: #0b1220; color: #dbe4f3; border-radius: 10px;
+      border: 1px solid #17233c;
+      font: 12.5px/1.7 var(--mono); white-space: pre; tab-size: 2;
+    }
+    .output.ok { box-shadow: inset 3px 0 0 #34d399; }
+    .output.err { box-shadow: inset 3px 0 0 #f87171; }
+    .spinner {
+      display: inline-block; width: 13px; height: 13px; vertical-align: -2px;
+      border: 2px solid rgba(219, 228, 243, .35); border-top-color: #dbe4f3;
+      border-radius: 50%; animation: spin .75s linear infinite; margin-right: 6px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* 主机概览：结构化仪表盘 */
+    .ov-panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; }
+    .ov-panel-head .panel-sub { margin-bottom: 0; }
+    .ov-head-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .ov-updated { color: var(--text-3); font-size: 12px; }
+    .ov-loading {
+      display: flex; align-items: center; gap: 8px; margin-top: 14px; padding: 18px 16px;
+      border: 1px dashed #d8e3f4; border-radius: 12px; background: #f9fbff; color: var(--text-2); font-size: 13px;
+    }
+    .ov-loading .spinner { border-color: rgba(79, 110, 247, .22); border-top-color: var(--primary); margin-right: 2px; }
+    .ov-error { display: flex; flex-direction: column; gap: 4px; margin-top: 14px; background: #fef2f2; border-color: #fecaca; color: #991b1b; }
+    .ov-error strong { font-size: 13px; }
+    .ov-dashboard { display: flex; flex-direction: column; gap: 12px; margin-top: 14px; }
+    .ov-hero-card {
+      display: flex; align-items: center; gap: 14px; padding: 16px 18px;
+      border: 1px solid #dbe6fb; border-radius: 14px;
+      background: linear-gradient(120deg, #eef4ff 0%, #fafcff 58%, #f0fbf8 100%);
+    }
+    .ov-hero-icon {
+      width: 46px; height: 46px; flex: 0 0 46px; border-radius: 13px;
+      display: flex; align-items: center; justify-content: center; color: #fff;
+      background: linear-gradient(135deg, #4f6ef7, #2aa9b7);
+      box-shadow: 0 8px 18px rgba(79, 110, 247, .22);
+    }
+    .ov-hero-icon svg { width: 24px; height: 24px; }
+    .ov-hero-main { flex: 1 1 300px; min-width: 0; }
+    .ov-hero-name { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 18px; font-weight: 700; color: var(--text); line-height: 1.4; overflow-wrap: anywhere; }
+    .ov-hero-sub { margin-top: 2px; color: var(--text-2); font-size: 12.5px; overflow-wrap: anywhere; }
+    .ov-hero-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .ov-tag {
+      display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px;
+      font-size: 11.5px; font-weight: 600; line-height: 1.5; white-space: nowrap;
+      background: #eef2f8; color: var(--text-2); border: 1px solid #e2e9f3;
+    }
+    .ov-tag-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+    .ov-tag.ok { background: #ecfdf5; color: #047857; border-color: #d1fae5; }
+    .ov-tag.warn { background: #fff7e6; color: var(--amber); border-color: #fde8bf; }
+    .ov-tag.danger { background: #fef2f2; color: var(--red); border-color: #fecaca; }
+    .ov-hero-uptime { flex: 0 0 auto; min-width: 196px; padding: 6px 0 6px 16px; border-left: 1px solid #dbe6fb; display: flex; flex-direction: column; gap: 1px; }
+    .ov-hero-uptime span { color: var(--text-3); font-size: 11.5px; }
+    .ov-hero-uptime strong { color: var(--text); font-size: 15px; font-weight: 700; line-height: 1.45; }
+    .ov-hero-uptime small { color: var(--text-3); font-size: 11.5px; }
+    .ov-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: stretch; }
+    .ov-card { min-width: 0; padding: 14px 15px; background: #fff; border: 1px solid var(--border); border-radius: 12px; }
+    .ov-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+    .ov-card-title { margin: 0; font-size: 13.5px; font-weight: 700; color: var(--text); letter-spacing: .01em; }
+    .ov-info-row { display: flex; align-items: flex-start; gap: 10px; padding: 5px 0; border-bottom: 1px dashed #edf2f8; font-size: 12.5px; line-height: 1.6; }
+    .ov-info-row:last-child { border-bottom: 0; padding-bottom: 0; }
+    .ov-info-label { flex: 0 0 68px; color: var(--text-3); }
+    .ov-info-value { flex: 1 1 auto; min-width: 0; color: var(--text); overflow-wrap: anywhere; }
+    .ov-info-value.mono { font-family: var(--mono); font-size: 11.5px; }
+    .ov-text-warn { color: var(--amber); font-weight: 600; }
+    .ov-meter { margin-bottom: 16px; }
+    .ov-meter:last-child { margin-bottom: 0; }
+    .ov-meter-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 5px; }
+    .ov-meter-label { color: var(--text-2); font-size: 12.5px; font-weight: 650; }
+    .ov-meter-val { color: var(--text); font-size: 13px; font-weight: 700; }
+    .ov-meter-track { height: 8px; border-radius: 999px; background: #edf2f9; overflow: hidden; }
+    .ov-meter-fill { height: 100%; border-radius: inherit; background: linear-gradient(90deg, #4f6ef7, #2aa9b7); transition: width .25s ease; }
+    .ov-meter-fill.warn { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
+    .ov-meter-fill.danger { background: linear-gradient(90deg, #ef4444, #f87171); }
+    .ov-meter-sub { margin-top: 5px; color: var(--text-3); font-size: 11.5px; line-height: 1.55; overflow-wrap: anywhere; }
+    .ov-inv-block { margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px dashed #edf2f8; }
+    .ov-inv-block:last-child { margin-bottom: 0; padding-bottom: 0; border-bottom: 0; }
+    .ov-inv-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 7px; }
+    .ov-inv-head span { color: var(--text-3); font-size: 12px; }
+    .ov-inv-head strong { color: var(--text); font-size: 14px; font-weight: 700; }
+    .ov-pills, .ov-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .ov-pill { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600; background: #f1f5fb; color: var(--text-2); }
+    .ov-pill i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+    .ov-pill.on { background: #ecfdf5; color: #047857; }
+    .ov-pill.off { background: #f1f5f9; color: #64748b; }
+    .ov-pill.susp { background: #fff7e6; color: var(--amber); }
+    .ov-chip { display: inline-flex; align-items: center; max-width: 100%; padding: 2px 9px; border-radius: 6px; border: 1px solid #e3eaf5; background: #f5f8fd; color: var(--text-2); font-size: 11.5px; line-height: 1.65; overflow-wrap: anywhere; }
+    .ov-license-card { display: flex; align-items: flex-start; gap: 12px; grid-column: 1 / -1; }
+    .ov-license-card.warn { border-color: #fde3b0; background: linear-gradient(100deg, #fffaf0, #fffdf8); }
+    .ov-license-icon { width: 34px; height: 34px; flex: 0 0 34px; border-radius: 10px; display: flex; align-items: center; justify-content: center; background: #eef2ff; color: var(--primary); }
+    .ov-license-card.warn .ov-license-icon { background: #fff1d6; color: var(--amber); }
+    .ov-license-icon svg { width: 18px; height: 18px; }
+    .ov-license-body { flex: 1 1 auto; min-width: 0; }
+    .ov-license-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
+    .ov-license-head h4 { margin: 0; font-size: 13.5px; font-weight: 700; }
+    .ov-badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 650; background: #ecfdf5; color: #047857; }
+    .ov-badge.warn { background: #fff1d6; color: var(--amber); }
+    .ov-license-name { color: var(--text); font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
+    .ov-license-code { margin-top: 2px; color: var(--text-3); font-family: var(--mono); font-size: 11.5px; overflow-wrap: anywhere; }
+    .ov-license-note { margin-top: 5px; color: #92400e; font-size: 12px; line-height: 1.6; }
+    .ov-raw { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--border); }
+    .ov-raw summary { width: fit-content; cursor: pointer; color: var(--text-3); font-size: 12px; user-select: none; }
+    .ov-raw summary:hover { color: var(--text-2); }
+    .ov-raw .output { margin-top: 10px; }
+    .ov-loading[hidden], .ov-error[hidden], .ov-dashboard[hidden], .ov-raw[hidden] { display: none !important; }
+    @media (max-width: 1100px) {
+      .ov-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 760px) {
+      .hero { flex-wrap: wrap; }
+      .host-picker { order: 3; flex: 1 1 100%; max-width: none; }
+    }
+    @media (max-width: 720px) {
+      .ov-grid { grid-template-columns: 1fr; }
+      .ov-hero-card { flex-wrap: wrap; }
+      .ov-hero-uptime { flex: 1 1 100%; min-width: 0; padding: 8px 0 0; border-left: 0; border-top: 1px solid #dbe6fb; }
+    }
+
+    /* 虚拟机：左侧清单 + 右侧状态 / 管理详情（ESXi Host Client 风格） */
+    #panel-vms { padding: 0; overflow: hidden; }
+    .vm-explorer { display: flex; min-height: 560px; }
+    .vm-list-pane {
+      width: 306px; flex: 0 0 306px; box-sizing: border-box;
+      border-right: 1px solid var(--border); background: #f7faff;
+      display: flex; flex-direction: column; min-height: 560px;
+    }
+    .vm-list-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 14px 14px 10px; }
+    .vm-list-head .panel-title { font-size: 14px; }
+    .vm-list-count { font-size: 11.5px; color: var(--text-3); margin-top: 3px; }
+    .vm-list-head .btn { height: 30px; padding: 0 10px; font-size: 12px; }
+    .vm-list-head-actions { display: flex; gap: 5px; flex-shrink: 0; }
+    .vm-ops-select {
+      height: 30px; max-width: 102px; padding: 0 5px;
+      border: 1px solid var(--border); border-radius: 8px; background: #fff;
+      font: inherit; font-size: 12px; color: var(--text-2); cursor: pointer;
+    }
+    .vm-search-wrap { padding: 0 12px 7px; }
+    .vm-search {
+      width: 100%; height: 34px; padding: 0 10px;
+      border: 1px solid #d9e2f0; border-radius: 8px; background: #fff;
+      font: inherit; color: var(--text); outline: none;
+    }
+    .vm-search:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(79,110,247,.12); }
+    .vm-filtered-count { padding: 0 14px 3px; min-height: 18px; font-size: 11px; color: var(--text-3); }
+    .vm-list { flex: 1 1 auto; overflow-y: auto; padding: 3px 8px 12px; max-height: 500px; }
+    .vm-list-empty { padding: 26px 12px; text-align: center; color: var(--text-3); font-size: 12.5px; line-height: 1.7; }
+    .vm-list-item {
+      width: 100%; display: flex; align-items: center; gap: 9px;
+      border: none; background: transparent; border-radius: 9px;
+      padding: 8px 9px; text-align: left; font: inherit; color: var(--text);
+      cursor: pointer; margin-bottom: 2px; position: relative;
+    }
+    .vm-list-item:hover { background: #eef3fb; }
+    .vm-list-item.active { background: #e8efff; box-shadow: inset 3px 0 0 var(--primary); }
+    .vm-state-dot { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 8px; background: #94a3b8; }
+    .vm-state-dot.poweredOn { background: #10b981; }
+    .vm-state-dot.suspended { background: #f59e0b; }
+    .vm-list-main { min-width: 0; flex: 1 1 auto; }
+    .vm-list-name { display: block; font-size: 13px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .vm-list-sub { display: block; margin-top: 2px; font-size: 11px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .vm-list-state { flex: 0 0 auto; font-size: 11px; color: var(--text-3); }
+    .vm-list-item.active .vm-list-state { color: var(--primary-dark); font-weight: 600; }
+    .vm-detail-pane { flex: 1 1 auto; min-width: 0; min-height: 560px; padding: 16px 18px 18px; background: #fff; overflow: auto; }
+    .vm-detail-empty {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 7px; min-height: 500px; color: var(--text-3); text-align: center; font-size: 14px;
+    }
+    .vm-detail-empty svg { width: 44px; height: 44px; color: #aab8d0; margin-bottom: 4px; }
+    .vm-detail-empty span { max-width: 360px; font-size: 12px; color: #97a5bd; }
+    .vm-detail-head {
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+      padding-bottom: 12px; border-bottom: 1px solid #eef2f8; flex-wrap: wrap;
+    }
+    .vm-detail-name { margin: 0; font-size: 19px; font-weight: 700; letter-spacing: -.01em; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .vm-detail-sub { margin-top: 5px; font-size: 12px; color: var(--text-3); display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .vm-power-badge { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; background: #f1f5f9; color: #64748b; }
+    .vm-power-badge.poweredOn { background: #e8faf2; color: #047857; }
+    .vm-power-badge.suspended { background: #fff7e6; color: #b45309; }
+    .vm-detail-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .vm-detail-actions .btn { height: 31px; padding: 0 10px; font-size: 12px; }
+    .vm-detail-actions .btn:disabled { opacity: .45; }
+    .vm-power-select {
+      height: 31px; padding: 0 8px; border: 1px solid #d9e2f0; border-radius: 8px;
+      background: #fff; color: var(--text-2); font: inherit; font-size: 12px; font-weight: 600;
+      cursor: pointer; outline: none;
+    }
+    .vm-power-select:hover { background: #f6f8fd; color: var(--text); }
+    .vm-power-select:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(79,110,247,.12); }
+    .vm-alert { margin-top: 12px; padding: 9px 12px; border-radius: 9px; background: #fff8e8; border: 1px solid #fde7b8; color: #92400e; font-size: 12.5px; line-height: 1.65; }
+    .vm-detail-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; margin-top: 14px; }
+    .vm-info-card { min-width: 0; border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; background: #fcfdff; }
+    .vm-info-card.span-2 { grid-column: 1 / -1; }
+    .vm-info-card h4 { margin: 0 0 9px; font-size: 13px; font-weight: 650; color: var(--text); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .vm-info-card h4 .muted { font-size: 11.5px; font-weight: 400; }
+    .vm-info-row { display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: 8px; padding: 5px 0; border-bottom: 1px dashed #eaf0f8; font-size: 12.5px; line-height: 1.55; }
+    .vm-info-row:last-child { border-bottom: none; }
+    .vm-info-key { color: var(--text-3); }
+    .vm-info-val { color: var(--text); word-break: break-word; }
+    .vm-info-val.mono { font-family: var(--mono); font-size: 11.5px; }
+    .vm-hardware-list { display: flex; flex-direction: column; gap: 7px; }
+    .vm-hardware-item { border: 1px solid #e8eef7; border-radius: 8px; padding: 7px 9px; background: #fff; font-size: 12px; line-height: 1.6; }
+    .vm-hardware-item strong { font-weight: 650; }
+    .vm-hardware-item .muted { color: var(--text-3); }
+    .vm-snapshot-line { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; font-size: 12px; color: var(--text-2); }
+    .vm-snapshot-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .vm-snapshot-chip { border-radius: 6px; padding: 2px 7px; background: #eef2ff; color: #3d58d8; font-size: 11.5px; }
+    .snap-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 0 0 10px; border-bottom: 1px solid #edf1f8; }
+    .snap-tool { height: 32px; padding: 0 10px; border: none; border-radius: 7px; background: transparent; color: #315ca9; font: inherit; font-size: 12.5px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+    .snap-tool:hover:not(:disabled) { background: #edf4ff; color: var(--primary-dark); }
+    .snap-tool:disabled { color: #b7c1d3; cursor: not-allowed; }
+    .snap-toolbar-sep { width: 1px; height: 18px; margin: 0 4px; background: var(--border); }
+    .snap-editor { margin-top: 12px; padding: 11px 12px; border: 1px solid var(--border); border-radius: 10px; background: #fbfdff; }
+    .snap-editor-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; font-size: 13px; }
+    .snap-editor-cancel { border: none; background: transparent; padding: 0; color: var(--text-3); font: inherit; font-size: 12px; cursor: pointer; }
+    .snap-editor form { display: grid; grid-template-columns: 1fr 1.5fr auto; align-items: end; gap: 8px; }
+    .snap-editor .field { margin: 0; }
+    .snap-editor .field label { display: block; margin-bottom: 4px; font-size: 12px; color: var(--text-3); }
+    .snap-editor .form-actions .btn { height: 34px; padding: 0 14px; font-size: 12px; }
+    .snap-tree-wrap { margin-top: 12px; min-height: 220px; max-height: 380px; overflow: auto; border: 1px solid var(--border); border-radius: 10px; background: #fbfdff; }
+    .snap-tree { min-width: 460px; }
+    .snap-empty { padding: 40px 20px; text-align: center; color: var(--text-3); font-size: 12.5px; line-height: 1.8; }
+    .snap-root { display: flex; align-items: center; gap: 7px; padding: 10px 12px; border-bottom: 1px solid #e9eff8; background: #f7faff; font-size: 13px; font-weight: 650; color: var(--text); }
+    .snap-count { margin-left: 5px; font-size: 11.5px; font-weight: 400; color: var(--text-3); }
+    .snap-row { display: flex; align-items: center; gap: 7px; min-height: 32px; padding: 6px 12px; border-bottom: 1px solid #f1f5fb; font-size: 12.5px; line-height: 1.5; cursor: pointer; box-sizing: border-box; }
+    .snap-row:last-child { border-bottom: none; }
+    .snap-row:hover { background: #f1f6ff; }
+    .snap-row.selected { background: #2f6fed; color: #fff; }
+    .snap-row.current-state { font-weight: 650; }
+    .snap-row .snap-node-icon { flex: 0 0 auto; font-size: 13px; color: #7c91bb; }
+    .snap-row.selected .snap-node-icon, .snap-row.selected .snap-row-meta, .snap-row.selected .snap-current-tag { color: rgba(255,255,255,.88); }
+    .snap-row-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .snap-row-meta { margin-left: auto; flex: 0 0 auto; font-size: 11px; color: var(--text-3); }
+    .snap-current-tag { flex: 0 0 auto; padding: 1px 6px; border-radius: 999px; background: #e6f7f0; color: #16805b; font-size: 10.5px; font-weight: 600; }
+    .snap-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 5px 12px; margin-top: 8px; font-size: 12px; color: var(--text-3); }
+    .snap-selected-label { color: var(--text-2); }
+    .snap-hint { color: #94a3b8; }
+    .vm-detail-output { display: none; margin-top: 12px; max-height: 260px; }
+    .power-confirm-question { margin: 2px 0 16px; font-size: 16px; font-weight: 600; line-height: 1.7; color: var(--text); }
+    .power-confirm-question strong { color: var(--primary-dark); }
+    /* 编辑设置：仿 ESXi Host Client 的硬件列表 */
+    .vm-edit-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 22px; padding: 2px 2px 10px; border-bottom: 1px solid var(--border); }
+    .vm-edit-tool { display: inline-flex; align-items: center; gap: 5px; padding: 3px 2px; border: 0; background: transparent; color: #1d5c86; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+    .vm-edit-tool:hover { text-decoration: underline; }
+    .vm-edit-tool:disabled { color: var(--text-3); cursor: not-allowed; text-decoration: none; }
+    .vm-edit-list { margin-top: 10px; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: #f8fafd; }
+    .vm-edit-row { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 12px; border-bottom: 1px solid #e7eef7; }
+    .vm-edit-row:last-child { border-bottom: 0; }
+    .vm-edit-row-title { display: flex; align-items: center; gap: 7px; flex: 0 0 230px; min-width: 0; font-size: 13px; font-weight: 600; color: var(--text); }
+    .vm-edit-row-title .edit-chev { color: var(--text-3); font-size: 15px; line-height: 1; }
+    .vm-edit-row-body { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; flex: 1 1 auto; min-width: 0; }
+    .vm-edit-input, .vm-edit-unit, .vm-edit-select { height: 32px; padding: 0 8px; border: 1px solid #d9e2f0; border-radius: 7px; background: #fff; color: var(--text); font: inherit; font-size: 13px; }
+    .vm-edit-input { width: 86px; }
+    .vm-edit-unit { width: 78px; }
+    .vm-edit-select { min-width: 170px; max-width: 100%; }
+    .vm-edit-input:focus, .vm-edit-unit:focus, .vm-edit-select:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 2px rgba(79,110,247,.12); }
+    .vm-edit-select:disabled, .vm-edit-input:disabled { background: #f1f5fb; color: var(--text-3); opacity: 1; }
+    .vm-edit-info { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; background: #2680c9; color: #fff; font-size: 11px; font-weight: 700; cursor: help; }
+    .vm-edit-check { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--text-2); white-space: nowrap; }
+    .vm-edit-check input { width: 15px; height: 15px; accent-color: var(--primary); }
+    .vm-edit-remove { margin-left: auto; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--text-2); font-size: 20px; line-height: 1; cursor: pointer; }
+    .vm-edit-remove:hover { background: #eef2f8; color: var(--text); }
+    .vm-edit-remove:disabled { color: #c1ccda; cursor: not-allowed; }
+    .vm-edit-extra { margin-top: 12px; border-top: 1px dashed var(--border); padding-top: 10px; }
+    .vm-edit-extra > summary { cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--text-2); }
+    .vm-edit-extra .form-grid { margin-top: 10px; }
+    .vm-edit-actions { margin-top: 14px; }
+    .vm-edit-row .btn { height: 30px; padding: 0 10px; font-size: 12px; font-weight: 500; }
+    .vm-edit-iso-name { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-3); font-size: 12px; }
+    .vm-edit-video-custom { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; color: var(--text-2); font-size: 12.5px; }
+    .vm-edit-row.pending-remove .vm-edit-row-title span:last-child { text-decoration: line-through; opacity: .5; }
+    .vm-edit-row.pending-remove .vm-edit-row-body > *:not(.vm-edit-remove) { opacity: .35; pointer-events: none; }
+    .vm-edit-row.pending-remove .vm-edit-remove { color: var(--red); font-weight: 700; }
+
+    .edit-add-overlay { z-index: 120; padding-top: 80px; }
+    .edit-add-modal { width: min(480px, 100%); }
+    .edit-add-body { padding: 14px 18px 4px; }
+    .edit-add-body .field { margin-bottom: 12px; }
+    .edit-add-body .field input, .edit-add-body .field select { width: 100%; box-sizing: border-box; }
+    .edit-add-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 8px 18px 18px; }
+    .vm-ops-modal.host-add-modal { width: min(600px, 100%); }
+    .host-add-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+    .host-add-grid .field { margin-bottom: 0; }
+    .host-add-grid .field input { height: 34px; }
+    .host-add-check-field { grid-column: 1 / -1; padding-top: 2px; }
+    .host-add-check { display: flex; align-items: flex-start; gap: 7px; white-space: normal; line-height: 1.6; cursor: pointer; }
+    .host-add-check input { width: 15px; height: 15px; margin: 2px 0 0; flex: 0 0 15px; }
+    .host-add-note {
+      margin: 12px 0 0; padding: 8px 10px; border-radius: 8px;
+      background: #f7faff; border: 1px solid #e3ecfa; color: var(--text-3);
+      font-size: 11.5px; line-height: 1.65;
+    }
+    .host-add-error { margin: 10px 0 0; background: #fef2f2; border-color: #fecaca; color: #991b1b; }
+    .host-add-error[hidden] { display: none !important; }
+    .host-add-foot { padding-top: 10px; }
+    @media (max-width: 560px) {
+      .host-add-grid { grid-template-columns: 1fr; }
+    }
+
+    /* 虚拟机操作：顶部只保留「主机概览 / 虚拟机」，其余入口统一收进操作面板 */
+    .vm-ops-overlay {
+      position: fixed; inset: 0; z-index: 100; box-sizing: border-box;
+      display: flex; align-items: flex-start; justify-content: center;
+      padding: 28px 24px; overflow-y: auto; background: rgba(15, 23, 42, .45);
+    }
+    .vm-ops-overlay[hidden] { display: none; }
+    .vm-ops-modal {
+      width: min(820px, 100%); max-height: calc(100vh - 56px);
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border-radius: 16px; box-shadow: 0 24px 70px rgba(15, 23, 42, .25);
+    }
+    .vm-ops-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 16px 18px 12px; border-bottom: 1px solid var(--border); }
+    .vm-ops-head h2 { margin: 0; font-size: 18px; color: var(--text); }
+    .vm-ops-target { min-height: 18px; margin-top: 4px; font-size: 12px; color: var(--text-3); }
+    .vm-ops-head .btn { height: 31px; padding: 0 12px; font-size: 12px; }
+    .vm-ops-layout { display: flex; min-height: 0; flex: 1 1 auto; }
+    .vm-ops-content { flex: 1 1 auto; min-width: 0; padding: 16px 18px 18px; overflow-y: auto; max-height: calc(100vh - 180px); }
+    .ops-pane { display: none; }
+    .ops-pane.active { display: block; }
+    .ops-pane .panel-title, .ops-pane .panel-sub { display: none; }
+    .ops-pane .notice { margin: 0 0 12px; padding: 8px 10px; font-size: 12px; line-height: 1.6; }
+    .ops-pane .form-section { margin-top: 14px; padding-top: 12px; }
+
+    @media (max-width: 860px) {
+      .vm-explorer { flex-direction: column; }
+      .vm-list-pane { width: auto; flex-basis: auto; border-right: none; border-bottom: 1px solid var(--border); min-height: 0; }
+      .vm-list { max-height: 260px; }
+      .vm-detail-pane { min-height: 0; }
+      .vm-detail-grid { grid-template-columns: 1fr; }
+      .vm-ops-overlay { padding: 10px; }
+      .vm-ops-modal { max-height: calc(100vh - 20px); }
+      .vm-ops-layout { flex-direction: column; }
+      .vm-ops-content { max-height: calc(100vh - 240px); }
+    }
+    @media (max-width: 900px) {
+      .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 560px) {
+      .hero { align-items: flex-start; flex-wrap: wrap; }
+      .stats { grid-template-columns: 1fr; }
+      .panel { padding: 14px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="hero">
+      <div class="hero-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/>
+          <path d="M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6"/>
+        </svg>
+      </div>
+      <div class="hero-main">
+        <div class="hero-title">ESXi 管理控制台</div>
+        <div class="hero-sub">通过 VMware vSphere SOAP API 管理已配置的 ESXi 主机；凭据仅保存在平台本地受保护配置中。</div>
+      </div>
+      <div class="host-picker" id="host-switcher" hidden>
+        <label for="host-select">当前 ESXi 主机</label>
+        <select id="host-select" title="切换 ESXi 主机" disabled></select>
+      </div>
+      <button type="button" class="btn host-add-btn" id="host-add-btn" title="添加一台 ESXi 主机到本地受保护配置" disabled>＋ 添加主机</button>
+      <div class="status-pill" id="status-pill"><span class="dot"></span><span id="status-text">就绪</span></div>
+    </header>
+
+    <section class="stats" aria-label="ESXi 概况">
+      <div class="stat"><div class="stat-label">产品版本</div><div class="stat-value" id="stat-product">加载中…</div><div class="stat-sub" id="stat-product-sub"></div></div>
+      <div class="stat"><div class="stat-label">管理主机</div><div class="stat-value" id="stat-host">加载中…</div><div class="stat-sub" id="stat-host-sub"></div></div>
+      <div class="stat"><div class="stat-label">虚拟机</div><div class="stat-value" id="stat-vms">加载中…</div><div class="stat-sub" id="stat-vms-sub"></div></div>
+      <div class="stat"><div class="stat-label">数据存储</div><div class="stat-value" id="stat-storage">加载中…</div><div class="stat-sub" id="stat-storage-sub"></div></div>
+    </section>
+
+    <nav class="tabs" aria-label="ESXi 管理功能">
+      <button type="button" class="tab-btn active" data-tab="overview">主机概览</button>
+      <button type="button" class="tab-btn" data-tab="vms">虚拟机</button>
+    </nav>
+
+    <main>
+      <section class="panel active" id="panel-overview">
+        <div class="ov-panel-head">
+          <div>
+            <h2 class="panel-title">主机概览</h2>
+            <p class="panel-sub">查看 ESXi 产品版本、硬件、CPU / 内存用量、运行时长及资源汇总。</p>
+          </div>
+          <div class="ov-head-actions">
+            <span class="ov-updated" id="overview-updated"></span>
+            <button type="button" class="btn primary run-btn" id="overview-refresh-btn">刷新概览</button>
+          </div>
+        </div>
+        <div class="ov-loading" id="overview-loading"><span class="spinner"></span>正在读取 ESXi 概览…</div>
+        <div class="ov-error notice" id="overview-error" hidden></div>
+        <div class="ov-dashboard" id="overview-content" hidden></div>
+        <details class="ov-raw" id="overview-raw-details" hidden>
+          <summary>查看原始输出</summary>
+          <pre class="output" id="overview-output"></pre>
+        </details>
+      </section>
+
+      <section class="panel" id="panel-vms">
+        <div class="vm-explorer">
+          <aside class="vm-list-pane">
+            <div class="vm-list-head">
+              <div>
+                <h2 class="panel-title">虚拟机</h2>
+                <div class="vm-list-count" id="vm-count-label">正在加载…</div>
+              </div>
+              <div class="vm-list-head-actions">
+                <select class="vm-ops-select" id="vm-ops-select" title="更多虚拟机操作" aria-label="更多虚拟机操作">
+                  <option value="">更多操作</option>
+                  <option value="ops-power">电源管理</option>
+                  <option value="ops-provision">创建 / 克隆</option>
+                  <option value="ops-edit">编辑配置</option>
+                  <option value="ops-unregister">从清单移除</option>
+                  <option value="ops-delete">彻底删除</option>
+                  <option value="ops-register">注册虚拟机</option>
+                  <option value="ops-snapshots">快照管理</option>
+                </select>
+                <button type="button" class="btn ghost sm run-btn" id="vm-refresh-btn" title="刷新虚拟机清单">刷新</button>
+              </div>
+            </div>
+            <div class="vm-search-wrap">
+              <input class="vm-search" id="vm-search" type="search" placeholder="搜索虚拟机名称 / 系统 / IP" autocomplete="off">
+            </div>
+            <div class="vm-filtered-count" id="vm-filtered-count"></div>
+            <div class="vm-list" id="vm-list"><div class="vm-list-empty">正在加载虚拟机…</div></div>
+          </aside>
+          <div class="vm-detail-pane" id="vm-detail-pane">
+            <div class="vm-detail-empty" id="vm-detail-empty">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="2.5" y="4" width="19" height="12.5" rx="2"/><path d="M8 20.5h8M12 16.5v4"/><path d="M7.5 8.5h9"/>
+              </svg>
+              <div>选择左侧虚拟机查看状态与管理信息</div>
+              <span>客户机信息、CPU / 内存、磁盘、网络、CD/DVD、快照与电源操作</span>
+            </div>
+            <div class="vm-detail-content" id="vm-detail-content" style="display:none"></div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <div class="vm-ops-overlay" id="vm-ops-overlay" hidden>
+      <div class="vm-ops-modal" role="dialog" aria-modal="true" aria-labelledby="vm-ops-title">
+        <div class="vm-ops-head">
+          <div>
+            <h2 id="vm-ops-title">虚拟机操作</h2>
+            <div class="vm-ops-target" id="vm-ops-target"></div>
+          </div>
+          <button type="button" class="btn ghost" id="vm-ops-close">关闭</button>
+        </div>
+        <div class="vm-ops-layout">
+          <div class="vm-ops-content" id="vm-ops-content">
+          <section class="ops-pane active" id="ops-power">
+        <h2 class="panel-title">虚拟机电源管理</h2>
+        <p class="panel-sub">查看虚拟机状态并执行开机、关机、重启或挂起等操作。</p>
+        <div class="notice">正常关机 / 重启需要 VMware Tools 运行；强制操作可能丢失数据。</div>
+        <form class="form-grid" id="power-form" autocomplete="off">
+          <div class="field"><label for="power-vm">虚拟机名称<span class="required">*</span></label><input id="power-vm" list="vm-names" required placeholder="输入或选择虚拟机名称，例如 my-vm"></div>
+          <div class="field"><label for="power-operation">操作</label>
+            <select id="power-operation">
+              <option value="查看状态">查看状态</option><option value="开机">开机</option><option value="关机">关机</option>
+              <option value="强制断电">强制断电</option><option value="重启">重启</option><option value="强制重启">强制重启</option><option value="挂起">挂起</option>
+            </select>
+          </div>
+          <div class="field"><label for="power-confirm">确认执行</label>
+            <select id="power-confirm"><option value="否">否</option><option value="是">是</option></select>
+          </div>
+          <div class="form-actions"><button type="submit" class="btn primary run-btn" id="power-submit-btn">执行电源操作</button></div>
+        </form>
+        <pre class="output" id="power-output">选择虚拟机并执行「查看状态」或电源操作。</pre>
+      </section>
+          <section class="ops-pane" id="ops-power-confirm">
+            <div class="notice">正常关机 / 重启需要 VMware Tools 运行；强制操作可能丢失数据。</div>
+            <p class="power-confirm-question">确认要对 <strong id="power-confirm-vm-label"></strong> 执行「<strong id="power-confirm-op-label"></strong>」吗？</p>
+            <div class="form-actions">
+              <button type="button" class="btn primary run-btn" id="power-confirm-submit">确认执行</button>
+              <button type="button" class="btn" id="power-confirm-cancel">取消</button>
+            </div>
+            <pre class="output" id="power-confirm-output"></pre>
+          </section>
+          <section class="ops-pane" id="ops-provision">
+        <h2 class="panel-title">创建 / 克隆虚拟机</h2>
+        <p class="panel-sub">创建空白虚拟机或从已关机的虚拟机克隆新虚拟机。</p>
+        <div class="notice">创建为空白虚拟机，不自动安装系统；克隆源必须关机。</div>
+        <div class="form-section first">
+          <h3>创建虚拟机</h3>
+          <p class="section-hint">系统选项从当前 ESXi 加载；创建后为空白虚拟机。</p>
+          <form class="form-grid" id="create-form" autocomplete="off">
+            <div class="field"><label for="create-name">虚拟机名称<span class="required">*</span></label><input id="create-name" required placeholder="例如 ubuntu-test"></div>
+            <div class="field"><label for="create-guest">客户机系统<span class="required">*</span></label><select id="create-guest" required><option value="otherGuest64">加载中…</option></select></div>
+            <div class="field"><label for="create-cpu">vCPU 数量</label><input id="create-cpu" type="number" min="1" max="1024" value="2" required></div>
+            <div class="field"><label for="create-memory">内存 (MB)</label><input id="create-memory" type="number" min="64" step="64" value="2048" required></div>
+            <div class="field"><label for="create-disk">磁盘大小 (GB)</label><input id="create-disk" type="number" min="1" max="65536" value="20" required></div>
+            <div class="field"><label for="create-datastore">数据存储<span class="required">*</span></label><input id="create-datastore" list="datastore-names" required placeholder="例如 datastore1"></div>
+            <div class="field"><label for="create-network">网络</label><input id="create-network" list="network-names" placeholder="可选，例如 VM Network；留空不添加网卡"></div>
+            <div class="field"><label for="create-thin">磁盘置备</label><select id="create-thin"><option value="是">精简置备</option><option value="否">厚置备</option></select></div>
+            <div class="field"><label for="create-firmware">固件类型</label><select id="create-firmware"><option value="推荐">按客户机系统推荐</option><option value="bios">BIOS</option><option value="efi">EFI</option></select></div>
+            <div class="field"><label for="create-power">创建后开机</label><select id="create-power"><option value="否">否</option><option value="是">是</option></select></div>
+            <div class="field"><label for="create-confirm">确认执行</label><select id="create-confirm"><option value="否">否</option><option value="是">是</option></select></div>
+            <div class="form-actions"><button type="submit" class="btn primary run-btn" id="create-submit">创建虚拟机</button></div>
+          </form>
+          <pre class="output" id="create-output">填写配置并执行「创建虚拟机」。</pre>
+        </div>
+        <div class="form-section">
+          <h3>克隆虚拟机</h3>
+          <p class="section-hint">源虚拟机必须关机；数据存储留空则与源相同。</p>
+          <form class="form-grid" id="clone-form" autocomplete="off">
+            <div class="field"><label for="clone-source">源虚拟机名称<span class="required">*</span></label><input id="clone-source" list="vm-names" required placeholder="必须先关机，例如 my-vm"></div>
+            <div class="field"><label for="clone-new-name">新虚拟机名称<span class="required">*</span></label><input id="clone-new-name" required placeholder="新虚拟机名称"></div>
+            <div class="field"><label for="clone-datastore">目标数据存储</label><input id="clone-datastore" list="datastore-names" placeholder="可选；留空与源虚拟机相同"></div>
+            <div class="field"><label for="clone-power">克隆后开机</label><select id="clone-power"><option value="否">否</option><option value="是">是</option></select></div>
+            <div class="field"><label for="clone-confirm">确认执行</label><select id="clone-confirm"><option value="否">否</option><option value="是">是</option></select></div>
+            <div class="form-actions"><button type="submit" class="btn primary run-btn" id="clone-submit">克隆虚拟机</button></div>
+          </form>
+          <pre class="output" id="clone-output">选择已关机的源虚拟机并执行克隆。</pre>
+        </div>
+      </section>
+          <section class="ops-pane" id="ops-edit">
+        <div class="vm-edit-toolbar">
+          <button type="button" class="vm-edit-tool" data-edit-add="disk">＋ 添加硬盘</button>
+          <button type="button" class="vm-edit-tool" data-edit-add="nic">＋ 添加网络适配器</button>
+          <button type="button" class="vm-edit-tool" data-edit-add="other">＋ 添加其他设备</button>
+        </div>
+        <input type="hidden" id="reconfig-vm">
+        <select id="reconfig-confirm" hidden><option value="否">否</option><option value="是">是</option></select>
+        <form id="reconfigure-form" autocomplete="off">
+          <div class="vm-edit-list" id="edit-hardware-list"><div class="vm-list-empty">正在加载虚拟机硬件…</div></div>
+          <details class="vm-edit-extra">
+            <summary>名称与备注</summary>
+            <div class="form-grid">
+              <div class="field"><label for="reconfig-new-name">新名称</label><input id="reconfig-new-name" placeholder="可选；留空保持原名"></div>
+              <div class="field"><label for="reconfig-notes">备注</label><input id="reconfig-notes" placeholder="可选；填写后更新虚拟机备注"></div>
+            </div>
+          </details>
+          <div class="form-actions vm-edit-actions">
+            <button type="submit" class="btn primary run-btn" id="reconfig-submit">保存修改</button>
+            <button type="button" class="btn" id="reconfig-cancel">取消</button>
+          </div>
+        </form>
+        <pre class="output" id="reconfigure-output"></pre>
+      </section>
+          <section class="ops-pane" id="ops-unregister">
+        <h2 class="panel-title">从清单移除虚拟机</h2>
+        <p class="panel-sub">从 ESXi 虚拟机清单注销，保留数据存储中的磁盘与 VMX 文件。</p>
+        <div class="notice">必须关机；仅从清单移除，保留 VMX 和磁盘文件。</div>
+        <div class="form-section first">
+          <form class="form-grid" id="unregister-form" autocomplete="off">
+            <div class="field"><label for="unregister-vm">虚拟机名称<span class="required">*</span></label><input id="unregister-vm" list="vm-names" required placeholder="必须为关机状态"></div>
+            <div class="field"><label for="unregister-confirm">确认执行</label><select id="unregister-confirm"><option value="否">否</option><option value="是">是</option></select></div>
+            <div class="form-actions"><button type="submit" class="btn primary run-btn" id="unregister-submit">从清单移除</button></div>
+          </form>
+          <pre class="output" id="unregister-output">从清单移除后磁盘文件仍保留。</pre>
+        </div>
+      </section>
+          <section class="ops-pane" id="ops-delete">
+        <h2 class="panel-title">彻底删除虚拟机</h2>
+        <p class="panel-sub">销毁虚拟机并删除其磁盘与配置文件，操作不可恢复。</p>
+        <div class="notice">必须关机；删除虚拟机和磁盘文件，不可恢复。</div>
+        <div class="form-section first danger">
+          <form class="form-grid" id="delete-form" autocomplete="off">
+            <div class="field"><label for="delete-vm">虚拟机名称<span class="required">*</span></label><input id="delete-vm" list="vm-names" required placeholder="必须为关机状态"></div>
+            <div class="field"><label for="delete-confirm">确认执行</label><select id="delete-confirm"><option value="否">否</option><option value="是">是</option></select></div>
+            <div class="form-actions"><button type="submit" class="btn primary run-btn" id="delete-submit">彻底删除虚拟机</button></div>
+          </form>
+          <pre class="output" id="delete-output">彻底删除前请确认虚拟机名称和关机状态。</pre>
+        </div>
+      </section>
+          <section class="ops-pane" id="ops-register">
+        <h2 class="panel-title">注册虚拟机</h2>
+        <p class="panel-sub">将数据存储中已有的 VMX 配置文件注册到 ESXi 虚拟机清单。</p>
+        <div class="notice">填写数据存储中的 VMX 路径，例如 <code>[datastore1] my-vm/my-vm.vmx</code>。</div>
+        <form class="form-grid" id="register-form" autocomplete="off">
+          <div class="field"><label for="register-path">VMX 数据存储路径<span class="required">*</span></label><input id="register-path" required placeholder="[datastore1] my-vm/my-vm.vmx"></div>
+          <div class="field"><label for="register-name">显示名称</label><input id="register-name" placeholder="可选；留空按 VMX 内配置的名称"></div>
+          <div class="field"><label for="register-confirm">确认执行</label><select id="register-confirm"><option value="否">否</option><option value="是">是</option></select></div>
+          <div class="form-actions"><button type="submit" class="btn primary run-btn" id="register-submit">注册虚拟机</button></div>
+        </form>
+        <pre class="output" id="register-output">填写 VMX 路径并执行注册。</pre>
+      </section>
+          <section class="ops-pane" id="ops-snapshots">
+        <div class="snap-toolbar" role="toolbar" aria-label="快照操作">
+          <button type="button" class="snap-tool run-btn" id="snap-create-btn">生成快照</button>
+          <button type="button" class="snap-tool run-btn" id="snap-restore-btn" disabled>还原快照</button>
+          <button type="button" class="snap-tool run-btn" id="snap-delete-btn" disabled>删除快照</button>
+          <button type="button" class="snap-tool run-btn" id="snap-delete-all-btn" disabled>全部删除</button>
+          <button type="button" class="snap-tool run-btn" id="snap-edit-btn" disabled>编辑快照</button>
+          <span class="snap-toolbar-sep" aria-hidden="true"></span>
+          <button type="button" class="snap-tool run-btn" id="snap-consolidate-btn" title="合并可合并的快照磁盘增量文件（建议在业务低峰执行）">整合快照</button>
+          <button type="button" class="snap-tool run-btn" id="snap-refresh-btn" title="刷新快照列表">刷新</button>
+        </div>
+        <div class="snap-editor" id="snap-editor" hidden>
+          <div class="snap-editor-head">
+            <strong id="snap-editor-title">生成快照</strong>
+            <button type="button" class="snap-editor-cancel" id="snap-editor-cancel">取消</button>
+          </div>
+          <form id="snap-editor-form" autocomplete="off">
+            <div class="field"><label for="snap-editor-name">快照名称<span class="required">*</span></label><input id="snap-editor-name" required maxlength="80" placeholder="例如 升级前"></div>
+            <div class="field"><label for="snap-editor-description">说明</label><input id="snap-editor-description" placeholder="可选"></div>
+            <div class="form-actions"><button type="submit" class="btn primary" id="snap-editor-save">保存</button></div>
+          </form>
+        </div>
+        <div class="snap-tree-wrap">
+          <div class="snap-tree" id="snap-tree"><div class="snap-empty">正在读取快照…</div></div>
+        </div>
+        <div class="snap-footer">
+          <span class="snap-selected-label" id="snap-selected-label">当前选择：您在此处</span>
+          <span class="snap-hint" id="snap-hint">选择快照后可还原 / 删除 / 编辑</span>
+        </div>
+        <pre class="output" id="snapshots-output"></pre>
+      </section>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <datalist id="vm-names"></datalist>
+    <datalist id="datastore-names"></datalist>
+    <datalist id="network-names"></datalist>
+  </div>
+
+  <div class="vm-ops-overlay edit-add-overlay" id="edit-add-overlay" hidden>
+  <div class="vm-ops-modal edit-add-modal" role="dialog" aria-modal="true" aria-labelledby="edit-add-title">
+    <div class="vm-ops-head"><div><h2 id="edit-add-title">添加设备</h2><div class="vm-ops-target" id="edit-add-target"></div></div><button type="button" class="btn ghost" id="edit-add-close">关闭</button></div>
+    <div class="edit-add-body" id="edit-add-body"></div>
+    <div class="edit-add-foot"><button type="button" class="btn" id="edit-add-cancel">取消</button><button type="button" class="btn primary" id="edit-add-confirm">确定</button></div>
+  </div>
+</div>
+
+  <div class="vm-ops-overlay edit-add-overlay" id="host-add-overlay" hidden>
+  <div class="vm-ops-modal edit-add-modal host-add-modal" role="dialog" aria-modal="true" aria-labelledby="host-add-title">
+    <div class="vm-ops-head">
+      <div>
+        <h2 id="host-add-title">添加 ESXi 主机</h2>
+        <div class="vm-ops-target">配置仅保存在服务器本机受保护文件；密码使用插件公钥加密后提交，不回显、不进入参数明文或运行记录。</div>
+      </div>
+      <button type="button" class="btn ghost" id="host-add-close">关闭</button>
+    </div>
+    <form id="host-add-form" autocomplete="off">
+      <div class="edit-add-body host-add-body">
+        <div class="form-grid host-add-grid">
+          <div class="field">
+            <label for="host-add-id">主机标识<span class="required">*</span></label>
+            <input id="host-add-id" name="host_id" required maxlength="32" pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{0,31}" placeholder="例如 esxi-2">
+          </div>
+          <div class="field">
+            <label for="host-add-name">显示名称</label>
+            <input id="host-add-name" name="name" maxlength="64" placeholder="例如 机房B-ESXi-2">
+          </div>
+          <div class="field">
+            <label for="host-add-address">ESXi 地址<span class="required">*</span></label>
+            <input id="host-add-address" name="host" required placeholder="纯主机名或 IP，例如 192.0.2.11">
+          </div>
+          <div class="field">
+            <label for="host-add-port">HTTPS 端口</label>
+            <input id="host-add-port" name="port" type="number" min="1" max="65535" value="443">
+          </div>
+          <div class="field">
+            <label for="host-add-username">ESXi 用户名<span class="required">*</span></label>
+            <input id="host-add-username" name="username" value="root" autocomplete="username" required placeholder="例如 root">
+          </div>
+          <div class="field">
+            <label for="host-add-password">ESXi 密码<span class="required">*</span></label>
+            <input id="host-add-password" name="password" type="password" required autocomplete="new-password" placeholder="仅加密传输，不保存明文">
+          </div>
+          <div class="field">
+            <label for="host-add-api-path">API 路径</label>
+            <input id="host-add-api-path" name="api_path" value="/sdk" required placeholder="/sdk">
+          </div>
+          <label class="vm-edit-check host-add-check host-add-check-field"><input id="host-add-insecure" type="checkbox" checked>接受自签名证书（关闭 TLS 证书校验）</label>
+        </div>
+        <div class="host-add-note">密码在浏览器内使用 RSA-OAEP（SHA-256）加密后提交，仅写入权限为 600 的本地配置文件；操作历史只保留密文参数。每台主机的许可与账号权限独立生效。</div>
+        <div class="notice host-add-error" id="host-add-error" hidden></div>
+      </div>
+      <div class="edit-add-foot host-add-foot">
+        <button type="button" class="btn" id="host-add-cancel">取消</button>
+        <button type="submit" class="btn primary run-btn" id="host-add-submit">添加主机</button>
+      </div>
+    </form>
+  </div>
+</div>
+<script>
+    (function () {
+      'use strict';
+      var bridge = window.parent && window.parent.OpsDeckPlugins;
+      var STATE_KEY = 'esxi-manager';
+      var state = {
+        busy: false,
+        loaded: { overview: false, vms: false },
+        vms: [],
+        selectedVmName: '',
+        vmDetail: null,
+        snapshotData: null,
+        snapshotSelectedRef: '__current__',
+        snapshotLoading: false,
+        snapshotEditorMode: '',
+        snapshotDirty: false,
+        powerConfirm: null,
+        editAdditions: [],
+        editAdditionsVm: '',
+        vmNames: [],
+        vmNamesLoading: null,
+        guestOsLoaded: false,
+        guestOsLoading: null,
+        overviewText: '',
+        hosts: [],
+        currentHost: '',
+        hostPublicKey: '',
+        hostAddUnavailable: ''
+      };
+      var $ = function (sel) { return document.querySelector(sel); };
+      function escHtml(value) {
+        return String(value === null || value === undefined ? '' : value).replace(/[&<>"']/g, function (char) {
+          return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char];
+        });
+      }
+
+      function setStatus(text, kind) {
+        var pill = $('#status-pill');
+        pill.className = 'status-pill' + (kind ? ' ' + kind : '');
+        $('#status-text').textContent = text;
+      }
+      function setBusy(busy) {
+        state.busy = busy;
+        document.querySelectorAll('.run-btn').forEach(function (btn) { btn.disabled = busy; });
+        var hostSelect = $('#host-select');
+        if (hostSelect) hostSelect.disabled = busy || state.hosts.length <= 1;
+        var hostAddBtn = $('#host-add-btn');
+        if (hostAddBtn) hostAddBtn.disabled = busy;
+      }
+      function actionParams(params) {
+        var copy = {};
+        Object.keys(params || {}).forEach(function (key) { copy[key] = params[key]; });
+        if (state.currentHost && !Object.prototype.hasOwnProperty.call(copy, 'target_host')) {
+          copy.target_host = state.currentHost;
+        }
+        return copy;
+      }
+      function base64ToBytes(text) {
+        var binary = atob(String(text || '').replace(/\s+/g, ''));
+        var bytes = new Uint8Array(binary.length);
+        for (var i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        return bytes;
+      }
+      function bytesToBase64(bytes) {
+        var chunks = [];
+        for (var i = 0; i < bytes.length; i += 0x8000) {
+          chunks.push(String.fromCharCode.apply(null, bytes.subarray(i, Math.min(i + 0x8000, bytes.length))));
+        }
+        return btoa(chunks.join(''));
+      }
+      function bytesToBigInt(bytes) {
+        var hex = '';
+        for (var i = 0; i < bytes.length; i++) hex += bytes[i].toString(16).padStart(2, '0');
+        return hex ? BigInt('0x' + hex) : BigInt(0);
+      }
+      function bigIntToBytes(value, length) {
+        var hex = value.toString(16);
+        if (hex.length % 2) hex = '0' + hex;
+        var byteLength = hex.length / 2;
+        if (byteLength > length) throw new Error('RSA 输出长度超出模数长度');
+        var out = new Uint8Array(length);
+        for (var i = 0; i < byteLength; i++) out[length - byteLength + i] = parseInt(hex.substr(i * 2, 2), 16);
+        return out;
+      }
+      function modPow(base, exponent, modulus) {
+        var result = BigInt(1);
+        var b = base % modulus;
+        var e = exponent;
+        var zero = BigInt(0);
+        var one = BigInt(1);
+        while (e > zero) {
+          if ((e & one) === one) result = (result * b) % modulus;
+          b = (b * b) % modulus;
+          e >>= one;
+        }
+        return result;
+      }
+      function derRead(buf, pos) {
+        if (pos + 2 > buf.length) throw new Error('公钥 DER 数据不完整');
+        var tag = buf[pos];
+        var length = buf[pos + 1];
+        var offset = pos + 2;
+        if (length & 0x80) {
+          var count = length & 0x7f;
+          if (count < 1 || count > 4 || offset + count > buf.length) throw new Error('公钥 DER 长度无效');
+          length = 0;
+          for (var i = 0; i < count; i++) length = (length * 256) + buf[offset + i];
+          offset += count;
+        }
+        if (offset + length > buf.length) throw new Error('公钥 DER 数据超出范围');
+        return { tag: tag, value: buf.subarray(offset, offset + length), next: offset + length };
+      }
+      function parseRsaPublicKey(derBase64) {
+        var der = base64ToBytes(derBase64);
+        var outer = derRead(der, 0);
+        if (outer.tag !== 0x30 || outer.next !== der.length) throw new Error('公钥格式不是有效的 SubjectPublicKeyInfo');
+        var algorithm = derRead(outer.value, 0);
+        var bitString = derRead(outer.value, algorithm.next);
+        if (algorithm.tag !== 0x30 || bitString.tag !== 0x03 || bitString.value.length < 2 || bitString.value[0] !== 0) {
+          throw new Error('公钥算法结构无效');
+        }
+        var rsaKey = derRead(bitString.value, 1);
+        if (rsaKey.tag !== 0x30) throw new Error('公钥不是 RSA 密钥');
+        var modulusInt = derRead(rsaKey.value, 0);
+        var exponentInt = derRead(rsaKey.value, modulusInt.next);
+        if (modulusInt.tag !== 0x02 || exponentInt.tag !== 0x02) throw new Error('RSA 公钥参数无效');
+        var n = bytesToBigInt(modulusInt.value);
+        var e = bytesToBigInt(exponentInt.value);
+        if (n <= BigInt(0) || e <= BigInt(0)) throw new Error('RSA 公钥参数无效');
+        return { n: n, e: e };
+      }
+      function rotr(x, n) { return (x >>> n) | (x << (32 - n)); }
+      function sha256Bytes(input) {
+        var K = [
+          0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+          0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+          0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+          0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+          0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+          0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+          0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+          0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
+        ];
+        var H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+        var length = input.length;
+        var total = ((length + 9 + 63) >> 6) << 6;
+        var msg = new Uint8Array(total);
+        msg.set(input);
+        msg[length] = 0x80;
+        var bits = length * 8;
+        for (var i = 0; i < 8; i++) { msg[total - 1 - i] = bits % 256; bits = Math.floor(bits / 256); }
+        var w = new Uint32Array(64);
+        for (var offset = 0; offset < total; offset += 64) {
+          for (var t = 0; t < 16; t++) {
+            w[t] = ((msg[offset + t * 4] << 24) | (msg[offset + t * 4 + 1] << 16) | (msg[offset + t * 4 + 2] << 8) | msg[offset + t * 4 + 3]) >>> 0;
+          }
+          for (var t2 = 16; t2 < 64; t2++) {
+            var s0 = rotr(w[t2 - 15], 7) ^ rotr(w[t2 - 15], 18) ^ (w[t2 - 15] >>> 3);
+            var s1 = rotr(w[t2 - 2], 17) ^ rotr(w[t2 - 2], 19) ^ (w[t2 - 2] >>> 10);
+            w[t2] = (w[t2 - 16] + s0 + w[t2 - 7] + s1) >>> 0;
+          }
+          var a = H[0], b = H[1], c = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
+          for (var j = 0; j < 64; j++) {
+            var S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+            var ch = (e & f) ^ ((~e) & g);
+            var temp1 = (h + S1 + ch + K[j] + w[j]) >>> 0;
+            var S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+            var maj = (a & b) ^ (a & c) ^ (b & c);
+            var temp2 = (S0 + maj) >>> 0;
+            h = g; g = f; f = e; e = (d + temp1) >>> 0; d = c; c = b; b = a; a = (temp1 + temp2) >>> 0;
+          }
+          H[0] = (H[0] + a) >>> 0; H[1] = (H[1] + b) >>> 0; H[2] = (H[2] + c) >>> 0; H[3] = (H[3] + d) >>> 0;
+          H[4] = (H[4] + e) >>> 0; H[5] = (H[5] + f) >>> 0; H[6] = (H[6] + g) >>> 0; H[7] = (H[7] + h) >>> 0;
+        }
+        var out = new Uint8Array(32);
+        for (var k = 0; k < 8; k++) {
+          out[k * 4] = (H[k] >>> 24) & 255; out[k * 4 + 1] = (H[k] >>> 16) & 255;
+          out[k * 4 + 2] = (H[k] >>> 8) & 255; out[k * 4 + 3] = H[k] & 255;
+        }
+        return out;
+      }
+      function mgf1Sha256(seed, length) {
+        var out = new Uint8Array(length);
+        var counter = 0;
+        var pos = 0;
+        while (pos < length) {
+          var input = new Uint8Array(seed.length + 4);
+          input.set(seed);
+          input[seed.length] = (counter >>> 24) & 255;
+          input[seed.length + 1] = (counter >>> 16) & 255;
+          input[seed.length + 2] = (counter >>> 8) & 255;
+          input[seed.length + 3] = counter & 255;
+          var hash = sha256Bytes(input);
+          var take = Math.min(hash.length, length - pos);
+          out.set(hash.subarray(0, take), pos);
+          pos += take;
+          counter++;
+        }
+        return out;
+      }
+      function rsaOaepEncrypt(password, publicDerBase64) {
+        if (typeof BigInt !== 'function' || typeof TextEncoder !== 'function') throw new Error('当前浏览器版本过低，无法加密密码');
+        var key = parseRsaPublicKey(publicDerBase64);
+        var k = Math.ceil(key.n.toString(16).length / 2);
+        var hLen = 32;
+        var message = new TextEncoder().encode(password);
+        if (message.length > k - 2 * hLen - 2) throw new Error('密码过长（UTF-8 最多 ' + (k - 2 * hLen - 2) + ' 字节）');
+        var lHash = sha256Bytes(new Uint8Array(0));
+        var psLen = k - message.length - 2 * hLen - 2;
+        var dbLen = k - hLen - 1;
+        var db = new Uint8Array(dbLen);
+        db.set(lHash, 0);
+        db[hLen + psLen] = 0x01;
+        db.set(message, hLen + psLen + 1);
+        var seed = new Uint8Array(hLen);
+        crypto.getRandomValues(seed);
+        var dbMask = mgf1Sha256(seed, dbLen);
+        for (var i = 0; i < dbLen; i++) db[i] ^= dbMask[i];
+        var seedMask = mgf1Sha256(db, hLen);
+        for (var j = 0; j < hLen; j++) seed[j] ^= seedMask[j];
+        var em = new Uint8Array(k);
+        em[0] = 0;
+        em.set(seed, 1);
+        em.set(db, 1 + hLen);
+        var cipher = modPow(bytesToBigInt(em), key.e, key.n);
+        return bytesToBase64(bigIntToBytes(cipher, k));
+      }
+
+      function hostOptionLabel(host) {
+        var name = host.name && host.name !== host.id ? host.name : host.id;
+        var port = Number(host.port);
+        return name + ' · ' + host.address + (isFinite(port) && port !== 443 ? ':' + port : '');
+      }
+      function renderHostSwitcher() {
+        var wrap = $('#host-switcher');
+        var select = $('#host-select');
+        if (!wrap || !select) return;
+        if (!state.hosts.length) {
+          wrap.hidden = true;
+          select.disabled = true;
+          return;
+        }
+        select.innerHTML = state.hosts.map(function (host) {
+          return '<option value="' + escHtml(host.id) + '"' + (host.id === state.currentHost ? ' selected' : '') + '>' + escHtml(hostOptionLabel(host)) + '</option>';
+        }).join('');
+        if (state.currentHost) select.value = state.currentHost;
+        wrap.hidden = state.hosts.length <= 1;
+        select.disabled = state.busy || state.hosts.length <= 1;
+        select.title = state.hosts.length > 1 ? '切换 ESXi 主机（共 ' + state.hosts.length + ' 台）' : '仅配置了一台 ESXi 主机';
+        var addBtn = $('#host-add-btn');
+        if (addBtn) addBtn.disabled = state.busy;
+      }
+      function showLoading(out) {
+        if (!out) return;
+        out.style.display = 'block';
+        out.className = 'output';
+        out.innerHTML = '<span class="spinner"></span>正在执行…';
+      }
+      function showError(out, message) {
+        if (out) {
+          out.style.display = 'block';
+          out.className = 'output err';
+          out.textContent = '执行失败：' + message;
+        }
+      }
+      function toast(message, type) {
+        if (bridge && typeof bridge.toast === 'function') bridge.toast(message, type || 'info');
+      }
+      function resultOf(run) {
+        return (run && run.results && run.results[0]) || {};
+      }
+      async function runPlugin(action, params, out, onSuccess, onFailure) {
+        if (state.busy) return null;
+        if (!bridge || typeof bridge.runAction !== 'function') {
+          showError(out, '插件宿主桥接不可用，请从 OpsDeck 插件功能页打开');
+          return null;
+        }
+        setBusy(true);
+        setStatus('执行中…', 'busy');
+        showLoading(out);
+        try {
+          var run = await bridge.runAction(STATE_KEY, action, actionParams(params));
+          var result = resultOf(run);
+          var ok = run && run.status === 'success' && result.status === 'success';
+          var rawOutput = result.output || '';
+          var errorLine = rawOutput.split(/\r?\n/).find(function (line) { return line.indexOf('错误：') === 0; });
+          if (out) {
+            out.className = 'output ' + (ok ? 'ok' : 'err');
+            out.textContent = ok ? (rawOutput || '（无输出）') : (errorLine ? rawOutput : ((result.error ? '错误：' + result.error + '\n\n' : '') + (rawOutput || '（无输出）')));
+          }
+          setStatus(ok ? '执行完成' : '执行失败', ok ? '' : 'error');
+          if (!ok) toast((errorLine ? errorLine.replace(/^错误：\s*/, '') : (result.error || '操作执行失败')), 'error');
+          if (ok && typeof onSuccess === 'function') onSuccess(run, result);
+          if (!ok && typeof onFailure === 'function') {
+            try { onFailure(run, result); } catch (e) { /* ignore */ }
+          }
+          return run;
+        } catch (err) {
+          var message = (err && err.message) ? err.message : String(err || '未知错误');
+          showError(out, message);
+          setStatus('执行失败', 'error');
+          toast(message, 'error');
+          if (typeof onFailure === 'function') {
+            try { onFailure(null, { error: message }); } catch (e2) { /* ignore */ }
+          }
+          return null;
+        } finally {
+          setBusy(false);
+          if (typeof updateSnapshotButtons === 'function') updateSnapshotButtons();
+        }
+      }
+
+      function parseKeyValues(text) {
+        var map = {};
+        String(text || '').split(/\r?\n/).forEach(function (line) {
+          var index = line.indexOf(': ');
+          if (index <= 0) return;
+          var key = line.slice(0, index).trim();
+          var value = line.slice(index + 2).trim();
+          if (key && !(key in map)) map[key] = value;
+        });
+        return map;
+      }
+      function setStat(id, value, sub) {
+        $('#' + id).textContent = value || '-';
+        $('#' + id + '-sub').textContent = sub || '';
+      }
+      function fillDatalist(id, items) {
+        var list = $('#' + id);
+        var seen = {};
+        list.innerHTML = '';
+        (items || []).forEach(function (item) {
+          item = String(item || '').trim();
+          if (!item || seen[item]) return;
+          seen[item] = true;
+          var option = document.createElement('option');
+          option.value = item;
+          list.appendChild(option);
+        });
+      }
+      function populateProvisionHints(text) {
+        var kv = parseKeyValues(text || '');
+        var dsMatch = (kv['数据存储'] || '').match(/（([^）]*)）/);
+        if (dsMatch) fillDatalist('datastore-names', dsMatch[1].split('、'));
+        var netMatch = (kv['网络'] || '').match(/（([^）]*)）/);
+        if (netMatch) fillDatalist('network-names', netMatch[1].split('、'));
+      }
+      function updateOverviewStats(text) {
+        state.overviewText = text || '';
+        populateProvisionHints(state.overviewText);
+        var kv = parseKeyValues(text);
+        var product = kv['产品版本'] || '-';
+        var buildMatch = product.match(/^(.*?)\s+(build-.*)$/);
+        setStat('stat-product', buildMatch ? buildMatch[1] : product, buildMatch ? buildMatch[2] : '');
+        setStat('stat-host', kv['主机'] || '-', kv['硬件型号'] ? kv['硬件型号'] + (kv['处理器'] ? ' · ' + kv['处理器'] : '') : '');
+        var vmText = kv['虚拟机'] || '-';
+        var vmParts = vmText.match(/^([^（]+)(?:（(.*)）)?$/);
+        setStat('stat-vms', vmParts ? vmParts[1].trim() : vmText, vmParts && vmParts[2] ? vmParts[2] : '');
+        var storage = kv['数据存储'] || '-';
+        var storageParts = storage.split(' · ');
+        var countPart = storageParts[0];
+        var countOnly = countPart.replace(/（.*$/, '').trim();
+        setStat('stat-storage', countOnly || countPart, storageParts.slice(1).join(' · '));
+      }
+      function ovInfoRow(label, valueHtml, mono) {
+        return '<div class="ov-info-row"><span class="ov-info-label">' + escHtml(label) + '</span><span class="ov-info-value' + (mono ? ' mono' : '') + '">' + valueHtml + '</span></div>';
+      }
+      function ovMeterRow(label, percent, valueText, subText) {
+        var safe = isFinite(percent) ? Math.max(0, Math.min(100, percent)) : 0;
+        var barClass = '';
+        if (isFinite(percent)) {
+          if (percent >= 90) barClass = ' danger';
+          else if (percent >= 75) barClass = ' warn';
+        }
+        return '<div class="ov-meter">' +
+          '<div class="ov-meter-head"><span class="ov-meter-label">' + escHtml(label) + '</span><span class="ov-meter-val">' +
+            (isFinite(percent) ? escHtml(percent.toFixed(1)) + '%' : '-') + '</span></div>' +
+          '<div class="ov-meter-track"><div class="ov-meter-fill' + barClass + '" style="width:' + safe.toFixed(1) + '%"></div></div>' +
+          '<div class="ov-meter-sub">' + escHtml(valueText || '-') + (subText ? ' · ' + escHtml(subText) : '') + '</div>' +
+        '</div>';
+      }
+      function ovBytesOf(sizeText) {
+        var match = String(sizeText || '').trim().match(/^([\d.]+)\s*([A-Za-z]+)$/);
+        if (!match) return null;
+        var number = parseFloat(match[1]);
+        var factors = { B: 1, KB: 1e3, MB: 1e6, GB: 1e9, TB: 1e12, KiB: 1024, MiB: 1048576, GiB: 1073741824, TiB: 1099511627776 };
+        var factor = factors[match[2]];
+        if (!isFinite(number) || !factor) return null;
+        return number * factor;
+      }
+      function ovFormatBytes(bytes) {
+        if (!isFinite(bytes)) return '-';
+        var units = [['TiB', 1099511627776], ['GiB', 1073741824], ['MiB', 1048576], ['KiB', 1024]];
+        for (var i = 0; i < units.length; i++) {
+          if (bytes >= units[i][1]) {
+            var value = bytes / units[i][1];
+            return value.toFixed(value >= 10 ? 1 : 2) + ' ' + units[i][0];
+          }
+        }
+        return Math.round(bytes) + ' B';
+      }
+      function ovFormatClock(value, unit) {
+        var number = parseFloat(value);
+        if (!isFinite(number)) return String(value || '-') + (unit ? ' ' + unit : '');
+        if (unit === 'MHz') {
+          if (number >= 1000) return (number / 1000).toFixed(2) + ' GHz';
+          return number + ' MHz';
+        }
+        return number + ' ' + (unit || '');
+      }
+      function ovChips(items, emptyText) {
+        if (!items || !items.length) return '<span class="ov-chip">' + escHtml(emptyText || '暂无') + '</span>';
+        return items.map(function (item) { return '<span class="ov-chip">' + escHtml(item) + '</span>'; }).join('');
+      }
+      function renderOverview(text) {
+        var holder = $('#overview-content');
+        if (!holder) return;
+        var kv = parseKeyValues(text || '');
+        if (!kv['主机'] && !kv['产品版本'] && !kv['管理地址']) {
+          holder.innerHTML = '<div class="notice">未识别的概览输出格式，请展开下方「查看原始输出」。</div>';
+          return;
+        }
+        var esc = escHtml;
+        var hostName = kv['主机'] || '-';
+        var productRaw = kv['产品版本'] || '-';
+        var productMatch = productRaw.match(/^(.*?)\s+(build-.*)$/);
+        var productName = productMatch ? productMatch[1] : productRaw;
+        var buildText = productMatch ? productMatch[2] : '';
+        var apiInfo = kv['API 信息'] || '';
+        var model = kv['硬件型号'] || '-';
+        var processor = kv['处理器'] || '-';
+        var mgmtAddr = kv['管理地址'] || '-';
+        var tlsRaw = kv['TLS 校验'] || '-';
+        var bootTime = kv['启动时间'] || '-';
+        var uptime = kv['运行时长'] || '-';
+        var maintenance = kv['维护模式'] || '-';
+        var runParts = (kv['运行状态'] || '').split(' · ').map(function (part) { return part.trim(); }).filter(Boolean);
+        var statusTags = runParts.map(function (part) {
+          var cls = '';
+          if (part === '已连接' || part === '电源 开机') cls = ' ok';
+          else if (part.indexOf('未连接') >= 0 || part.indexOf('断开') >= 0 || part === '电源 关机') cls = ' danger';
+          else if (part.indexOf('挂起') >= 0 || part === '已暂停') cls = ' warn';
+          return '<span class="ov-tag' + cls + '"><span class="ov-tag-dot"></span>' + esc(part) + '</span>';
+        }).join('');
+
+        // CPU / 内存 / 数据存储
+        var cpuRaw = kv['CPU 使用'] || '';
+        var cpuMatch = cpuRaw.match(/^([\d.]+)\s*([A-Za-z]+)\s*\/\s*([\d.]+)\s*([A-Za-z]+)\s*[（(]\s*([\d.]+)%\s*[）)]$/);
+        var cpuPct = cpuMatch ? parseFloat(cpuMatch[5]) : NaN;
+        var cpuValue = cpuMatch ? (ovFormatClock(cpuMatch[1], cpuMatch[2]) + ' / ' + ovFormatClock(cpuMatch[3], cpuMatch[4])) : (cpuRaw || '-');
+        var memRaw = kv['内存'] || '';
+        var memMatch = memRaw.match(/^([\d.]+)\s*([A-Za-z]+)\s*·\s*已使用\s*([\d.]+)\s*([A-Za-z]+)\s*[（(]\s*([\d.]+)%\s*[）)]$/);
+        var memPct = memMatch ? parseFloat(memMatch[5]) : NaN;
+        var memValue = memMatch ? (memMatch[3] + ' ' + memMatch[4] + ' / ' + memMatch[1] + ' ' + memMatch[2]) : (memRaw || '-');
+
+        var storageRaw = kv['数据存储'] || '';
+        var stCountMatch = storageRaw.match(/^(\d+)\s*个/);
+        var stNamesMatch = storageRaw.match(/[（(]([^）)]*)[）)]/);
+        var stNames = stNamesMatch ? stNamesMatch[1].split('、').map(function (name) { return name.trim(); }).filter(Boolean) : [];
+        var capMatch = storageRaw.match(/总容量\s+([\d.]+\s*[A-Za-z]+)\s*\/\s*可用\s+([\d.]+\s*[A-Za-z]+)/);
+        var totalBytes = capMatch ? ovBytesOf(capMatch[1]) : null;
+        var freeBytes = capMatch ? ovBytesOf(capMatch[2]) : null;
+        var storagePct = NaN;
+        var storageValue = storageRaw || '-';
+        var storageSub = '';
+        if (totalBytes !== null && freeBytes !== null && totalBytes > 0) {
+          var usedBytes = Math.max(0, totalBytes - freeBytes);
+          storagePct = usedBytes / totalBytes * 100;
+          storageValue = '已用 ' + ovFormatBytes(usedBytes) + ' / ' + ovFormatBytes(totalBytes);
+          storageSub = '可用 ' + ovFormatBytes(freeBytes);
+        }
+
+        // 虚拟机 / 网络
+        var vmRaw = kv['虚拟机'] || '';
+        var vmTotalMatch = vmRaw.match(/^(\d+)\s*台/);
+        var vmDetailMatch = vmRaw.match(/开机\s*(\d+)\s*\/\s*关机\s*(\d+)\s*\/\s*挂起\s*(\d+)/);
+        var vmPills = vmDetailMatch
+          ? '<span class="ov-pill on"><i></i>开机 ' + esc(vmDetailMatch[1]) + '</span>' +
+            '<span class="ov-pill off"><i></i>关机 ' + esc(vmDetailMatch[2]) + '</span>' +
+            '<span class="ov-pill susp"><i></i>挂起 ' + esc(vmDetailMatch[3]) + '</span>'
+          : '';
+        var networkRaw = kv['网络'] || '';
+        var netCountMatch = networkRaw.match(/^(\d+)\s*个/);
+        var netNamesMatch = networkRaw.match(/[（(]([^）)]*)[）)]/);
+        var netNames = netNamesMatch ? netNamesMatch[1].split('、').map(function (name) { return name.trim(); }).filter(Boolean) : [];
+
+        // 许可证
+        var licenseRaw = kv['许可证'] || '';
+        var licenseNote = '';
+        var licenseMain = licenseRaw;
+        var noteMatch = licenseRaw.match(/[（(]([^）)]*)[）)]\s*$/);
+        if (noteMatch) {
+          licenseNote = noteMatch[1];
+          licenseMain = licenseRaw.slice(0, noteMatch.index).trim();
+        }
+        var licenseParts = licenseMain.split(' · ').map(function (part) { return part.trim(); }).filter(Boolean);
+        var licenseRestricted = /限制|受限|只读|禁止/.test(licenseRaw);
+        var licenseName = licenseParts[0] || licenseRaw || '-';
+        var licenseCode = licenseParts.slice(1).join(' · ');
+
+        var titleLine = '<h4 class="ov-card-title">主机信息</h4>';
+        var infoRows = ovInfoRow('管理地址', esc(mgmtAddr), true) +
+          ovInfoRow('硬件型号', esc(model)) +
+          ovInfoRow('处理器', esc(processor)) +
+          ovInfoRow('API 信息', esc(apiInfo || '-')) +
+          ovInfoRow('TLS 校验', /关闭|不校验|未启用/.test(tlsRaw) ? '<span class="ov-text-warn">' + esc(tlsRaw) + '</span>' : esc(tlsRaw)) +
+          ovInfoRow('启动时间', esc(bootTime)) +
+          ovInfoRow('维护模式', esc(maintenance));
+
+        var resourcesHtml = ovMeterRow('CPU 使用', cpuPct, cpuValue) +
+          ovMeterRow('内存使用', memPct, memValue) +
+          ovMeterRow('数据存储', storagePct, storageValue, storageSub);
+
+        var inventoryHtml =
+          '<div class="ov-inv-block"><div class="ov-inv-head"><span>虚拟机</span><strong>' + esc(vmTotalMatch ? vmTotalMatch[1] + ' 台' : '—') + '</strong></div>' +
+            '<div class="ov-pills">' + (vmPills || '<span class="ov-chip">' + esc(vmRaw || '暂无数据') + '</span>') + '</div></div>' +
+          '<div class="ov-inv-block"><div class="ov-inv-head"><span>数据存储</span><strong>' + esc(stCountMatch ? stCountMatch[1] + ' 个' : '—') + '</strong></div>' +
+            '<div class="ov-chips">' + ovChips(stNames, storageRaw ? '未列出名称' : '暂无数据') + '</div></div>' +
+          '<div class="ov-inv-block"><div class="ov-inv-head"><span>网络</span><strong>' + esc(netCountMatch ? netCountMatch[1] + ' 个' : '—') + '</strong></div>' +
+            '<div class="ov-chips">' + ovChips(netNames, networkRaw ? '未列出名称' : '暂无数据') + '</div></div>';
+
+        var shieldSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+          '<path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3z"/>' +
+          (licenseRestricted ? '<path d="M12 8v5M12 16.5h.01"/>' : '<path d="m9 12 2 2 4-4.2"/>') + '</svg>';
+        var serverSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+          '<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/>' +
+          '<path d="M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6"/></svg>';
+
+        var html = '<section class="ov-hero-card">' +
+            '<div class="ov-hero-icon">' + serverSvg + '</div>' +
+            '<div class="ov-hero-main">' +
+              '<div class="ov-hero-name">' + esc(hostName) + '</div>' +
+              '<div class="ov-hero-sub">' + esc(productName) + (buildText ? ' · ' + esc(buildText) : '') + (apiInfo ? ' · ' + esc(apiInfo) : '') + '</div>' +
+              (statusTags ? '<div class="ov-hero-tags">' + statusTags + '</div>' : '') +
+            '</div>' +
+            '<div class="ov-hero-uptime"><span>运行时长</span><strong>' + esc(uptime) + '</strong><small>启动于 ' + esc(bootTime) + '</small></div>' +
+          '</section>' +
+          '<div class="ov-grid">' +
+            '<article class="ov-card"><div class="ov-card-head">' + titleLine + '</div><div class="ov-info-list">' + infoRows + '</div></article>' +
+            '<article class="ov-card"><div class="ov-card-head"><h4 class="ov-card-title">资源使用</h4></div>' + resourcesHtml + '</article>' +
+            '<article class="ov-card"><div class="ov-card-head"><h4 class="ov-card-title">资源清单</h4></div>' + inventoryHtml + '</article>' +
+            '<article class="ov-card ov-license-card' + (licenseRestricted ? ' warn' : '') + '">' +
+              '<div class="ov-license-icon">' + shieldSvg + '</div>' +
+              '<div class="ov-license-body">' +
+                '<div class="ov-license-head"><h4>许可证</h4>' +
+                  (licenseRaw ? '<span class="ov-badge' + (licenseRestricted ? ' warn' : '') + '">' + (licenseRestricted ? 'API 写操作可能受限' : '许可正常') + '</span>' : '') +
+                '</div>' +
+                '<div class="ov-license-name">' + esc(licenseName) + '</div>' +
+                (licenseCode ? '<div class="ov-license-code">' + esc(licenseCode) + '</div>' : '') +
+                (licenseNote ? '<div class="ov-license-note">' + esc(licenseNote) + '</div>' : '') +
+              '</div>' +
+            '</article>' +
+          '</div>';
+        holder.innerHTML = html;
+      }
+      function parseInventoryOutput(text) {
+        try {
+          var data = JSON.parse(text || '');
+          return data && Array.isArray(data.vms) ? data : null;
+        } catch (err) {
+          return null;
+        }
+      }
+      function updateVmNames(names) {
+        if (!names || !names.length) return;
+        var merged = {};
+        state.vmNames.concat(names).forEach(function (name) { if (name) merged[name] = true; });
+        state.vmNames = Object.keys(merged);
+        var list = $('#vm-names');
+        list.innerHTML = '';
+        state.vmNames.forEach(function (name) {
+          var option = document.createElement('option');
+          option.value = name;
+          list.appendChild(option);
+        });
+      }
+      async function ensureVmNames() {
+        if (state.vmNames.length) return;
+        if (state.vmNamesLoading) return state.vmNamesLoading;
+        if (!bridge || typeof bridge.runAction !== 'function') return;
+        var namesHost = state.currentHost;
+        state.vmNamesLoading = (async function () {
+          try {
+            var run = await bridge.runAction(STATE_KEY, 'vm_inventory', actionParams({}));
+            if (namesHost !== state.currentHost) return;
+            var data = parseInventoryOutput(resultOf(run).output || '');
+            if (data) updateVmNames(data.vms.map(function (item) { return item.name; }));
+          } catch (err) {
+            /* datalist 只是输入辅助，失败时允许手动输入 */
+          } finally {
+            if (namesHost === state.currentHost) state.vmNamesLoading = null;
+          }
+        })();
+        return state.vmNamesLoading;
+      }
+      function invalidateVmCaches() {
+        state.loaded.vms = false;
+        state.vmNames = [];
+        state.vmNamesLoading = null;
+        state.vmDetail = null;
+      }
+      function resetConfirm(id) {
+        var el = $('#' + id);
+        if (el) el.value = '否';
+      }
+      async function ensureGuestOsOptions() {
+        if (state.guestOsLoaded) return;
+        if (state.guestOsLoading) return state.guestOsLoading;
+        if (!bridge || typeof bridge.runAction !== 'function') return;
+        var guestOsHost = state.currentHost;
+        state.guestOsLoading = (async function () {
+          try {
+            var run = await bridge.runAction(STATE_KEY, 'guest_os_list', actionParams({ keyword: '' }));
+            if (guestOsHost !== state.currentHost) return;
+            var out = resultOf(run).output || '';
+            var options = [];
+            out.split(/\r?\n/).forEach(function (line) {
+              var index = line.indexOf('|');
+              if (index <= 0) return;
+              var id = line.slice(0, index).trim();
+              var name = line.slice(index + 1).trim();
+              if (id && id !== 'id' && name) options.push({ id: id, name: name });
+            });
+            if (!options.length) return;
+            var select = $('#create-guest');
+            var desired = select.value;
+            if (!desired || desired === 'otherGuest64') desired = 'ubuntu64Guest';
+            select.innerHTML = '';
+            options.forEach(function (item) {
+              var option = document.createElement('option');
+              option.value = item.id;
+              option.textContent = item.name + '（' + item.id + '）';
+              select.appendChild(option);
+            });
+            var exists = Array.prototype.some.call(select.options, function (option) { return option.value === desired; });
+            if (exists) select.value = desired;
+            else if (select.options.length) select.selectedIndex = 0;
+            state.guestOsLoaded = true;
+          } catch (err) {
+            if (guestOsHost === state.currentHost) toast('客户机系统列表加载失败，将使用默认 otherGuest64', 'error');
+          } finally {
+            if (guestOsHost === state.currentHost) state.guestOsLoading = null;
+          }
+        })();
+        return state.guestOsLoading;
+      }
+      function loadOverview() {
+        var loading = $('#overview-loading');
+        var errorBox = $('#overview-error');
+        var content = $('#overview-content');
+        var rawDetails = $('#overview-raw-details');
+        if (loading) loading.hidden = false;
+        if (errorBox) { errorBox.hidden = true; errorBox.textContent = ''; }
+        if (content) content.hidden = true;
+        if (rawDetails) rawDetails.hidden = true;
+        return runPlugin('overview', {}, $('#overview-output'), function (_run, result) {
+          state.loaded.overview = true;
+          var text = result.output || '';
+          updateOverviewStats(text);
+          renderOverview(text);
+          if (loading) loading.hidden = true;
+          if (content) content.hidden = false;
+          if (rawDetails) rawDetails.hidden = false;
+          var updated = $('#overview-updated');
+          if (updated) updated.textContent = '最近刷新 ' + new Date().toLocaleTimeString('zh-CN', { hour12: false });
+        }, function (_run, result) {
+          var raw = (result && result.output) || '';
+          var errorLine = raw.split(/\r?\n/).find(function (line) { return line.indexOf('错误：') === 0; });
+          var message = (errorLine ? errorLine.replace(/^错误：\s*/, '') : '') || (result && result.error) || '读取主机概览失败';
+          if (loading) loading.hidden = true;
+          if (content) content.hidden = true;
+          if (rawDetails) rawDetails.hidden = true;
+          if (errorBox) {
+            errorBox.hidden = false;
+            errorBox.innerHTML = '<strong>读取主机概览失败</strong><span>' + escHtml(message) + '</span>';
+          }
+        });
+      }
+      function resetHostScopedState() {
+        closeVmOps();
+        closeEditAdd();
+        state.loaded = { overview: false, vms: false };
+        state.vms = [];
+        state.selectedVmName = '';
+        state.vmDetail = null;
+        state.powerConfirm = null;
+        state.editAdditions = [];
+        state.editAdditionsVm = '';
+        state.vmNames = [];
+        state.vmNamesLoading = null;
+        state.guestOsLoaded = false;
+        state.guestOsLoading = null;
+        state.overviewText = '';
+        var list = $('#vm-list');
+        if (list) list.innerHTML = '<div class="vm-list-empty">正在加载虚拟机…</div>';
+        var count = $('#vm-count-label');
+        if (count) count.textContent = '正在加载…';
+        var filtered = $('#vm-filtered-count');
+        if (filtered) filtered.textContent = '';
+        var search = $('#vm-search');
+        if (search) search.value = '';
+        renderVmDetailEmpty();
+        fillDatalist('datastore-names', []);
+        fillDatalist('network-names', []);
+        var guestSelect = $('#create-guest');
+        if (guestSelect) guestSelect.innerHTML = '<option value="otherGuest64">加载客户机系统…</option>';
+        ['stat-product', 'stat-host', 'stat-vms', 'stat-storage'].forEach(function (id) {
+          setStat(id, '加载中…', '');
+        });
+        var content = $('#overview-content');
+        if (content) { content.hidden = true; content.innerHTML = ''; }
+        var rawDetails = $('#overview-raw-details');
+        if (rawDetails) { rawDetails.hidden = true; rawDetails.open = false; }
+        var rawOutput = $('#overview-output');
+        if (rawOutput) { rawOutput.textContent = ''; rawOutput.className = 'output'; rawOutput.style.display = ''; }
+        var updated = $('#overview-updated');
+        if (updated) updated.textContent = '';
+      }
+
+      async function applyHost(hostId, initial) {
+        if (!hostId || (!initial && state.busy)) return;
+        if (!initial && hostId === state.currentHost) return;
+        state.currentHost = hostId;
+        try { window.localStorage.setItem('opsdeck_esxi_host', hostId); } catch (e) { /* storage may be unavailable */ }
+        renderHostSwitcher();
+        if (!initial) resetHostScopedState();
+        var activeBtn = document.querySelector('.tab-btn.active');
+        var activeTab = activeBtn && activeBtn.dataset ? activeBtn.dataset.tab : 'overview';
+        await loadOverview();
+        if (activeTab === 'vms' && !state.loaded.vms) await loadVms();
+      }
+
+      async function initHosts(preferredHostId) {
+        var loading = $('#overview-loading');
+        var errorBox = $('#overview-error');
+        try {
+          if (!bridge || typeof bridge.runAction !== 'function') {
+            throw new Error('插件宿主桥接不可用，请从 OpsDeck 插件功能页打开');
+          }
+          if (loading) loading.hidden = false;
+          if (errorBox) { errorBox.hidden = true; errorBox.textContent = ''; }
+          var run = await bridge.runAction(STATE_KEY, 'host_list', {});
+          var result = resultOf(run);
+          var ok = run && run.status === 'success' && result.status === 'success';
+          if (!ok) {
+            var raw = result.output || '';
+            var errorLine = raw.split(/\r?\n/).find(function (line) { return line.indexOf('错误：') === 0; });
+            throw new Error((errorLine ? errorLine.replace(/^错误：\s*/, '') : '') || result.error || '读取已配置主机列表失败');
+          }
+          var data;
+          try { data = JSON.parse(result.output || ''); }
+          catch (parseErr) { throw new Error('已配置主机列表数据解析失败'); }
+          var hosts = data && Array.isArray(data.hosts) ? data.hosts : [];
+          if (!hosts.length) throw new Error('插件配置中没有可用的 ESXi 主机');
+          state.hosts = hosts;
+          state.hostPublicKey = typeof data.host_public_key === 'string' ? data.host_public_key : '';
+          state.hostAddUnavailable = typeof data.host_add_unavailable === 'string' ? data.host_add_unavailable : '';
+          var saved = '';
+          try { saved = window.localStorage.getItem('opsdeck_esxi_host') || ''; } catch (e) { /* ignore */ }
+          var hasSaved = hosts.some(function (host) { return host.id === saved; });
+          var defaultId = data.default_host && hosts.some(function (host) { return host.id === data.default_host; })
+            ? data.default_host : hosts[0].id;
+          var preferred = preferredHostId && hosts.some(function (host) { return host.id === preferredHostId; }) ? preferredHostId : '';
+          state.currentHost = preferred || (hasSaved ? saved : defaultId);
+          renderHostSwitcher();
+          resetHostScopedState();
+          await applyHost(state.currentHost, true);
+        } catch (err) {
+          var message = (err && err.message) ? err.message : String(err || '未知错误');
+          if (loading) loading.hidden = true;
+          if (errorBox) {
+            errorBox.hidden = false;
+            errorBox.innerHTML = '<strong>读取主机列表失败</strong><span>' + escHtml(message) + '</span>';
+          }
+          setStatus('执行失败', 'error');
+          toast(message, 'error');
+        }
+      }
+
+      function showHostAddError(message) {
+        var box = $('#host-add-error');
+        if (!box) return;
+        box.textContent = message || '添加主机失败';
+        box.hidden = false;
+      }
+      function clearHostAddError() {
+        var box = $('#host-add-error');
+        if (box) {
+          box.hidden = true;
+          box.textContent = '';
+        }
+      }
+      function openHostAdd() {
+        if (state.busy) return;
+        var overlay = $('#host-add-overlay');
+        if (!overlay) return;
+        if (!state.hostPublicKey) {
+          toast(state.hostAddUnavailable || '服务器未提供用于加密密码的公钥，请确认已安装 openssl 后刷新页面', 'error');
+          return;
+        }
+        var form = $('#host-add-form');
+        if (form) form.reset();
+        clearHostAddError();
+        overlay.hidden = false;
+        var first = $('#host-add-id');
+        if (first) first.focus();
+      }
+      function closeHostAdd() {
+        var overlay = $('#host-add-overlay');
+        if (overlay) overlay.hidden = true;
+        clearHostAddError();
+        var password = $('#host-add-password');
+        if (password) password.value = '';
+      }
+      async function submitHostAdd(e) {
+        e.preventDefault();
+        if (state.busy) return;
+        clearHostAddError();
+        function normalizeLine(value) { return String(value || '').replace(/\s+/g, ' ').trim(); }
+        var hostId = normalizeLine($('#host-add-id').value || '');
+        var name = normalizeLine($('#host-add-name').value || '');
+        var address = normalizeLine($('#host-add-address').value || '');
+        var portText = normalizeLine($('#host-add-port').value || '');
+        var username = normalizeLine($('#host-add-username').value || '');
+        var password = $('#host-add-password').value || '';
+        var apiPath = normalizeLine($('#host-add-api-path').value || '') || '/sdk';
+        var insecure = $('#host-add-insecure').checked;
+        if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,31}$/.test(hostId)) {
+          showHostAddError('主机标识仅允许字母、数字、_ . -，最长 32 字符，例如 esxi-2');
+          $('#host-add-id').focus();
+          return;
+        }
+        if (state.hosts.some(function (host) { return host.id === hostId; })) {
+          showHostAddError('主机标识「' + hostId + '」已存在，请更换标识');
+          $('#host-add-id').focus();
+          return;
+        }
+        if (name.length > 64) {
+          showHostAddError('显示名称最多 64 个字符');
+          $('#host-add-name').focus();
+          return;
+        }
+        if (!address || address.indexOf('://') >= 0 || address.indexOf('/') >= 0 || /\s/.test(address)) {
+          showHostAddError('ESXi 地址请填写纯主机名或 IP，例如 192.0.2.11');
+          $('#host-add-address').focus();
+          return;
+        }
+        if (!/^\d+$/.test(portText) || Number(portText) < 1 || Number(portText) > 65535) {
+          showHostAddError('HTTPS 端口必须是 1-65535 的整数');
+          $('#host-add-port').focus();
+          return;
+        }
+        if (!username) {
+          showHostAddError('请填写 ESXi 用户名');
+          $('#host-add-username').focus();
+          return;
+        }
+        if (!password) {
+          showHostAddError('请填写 ESXi 密码');
+          $('#host-add-password').focus();
+          return;
+        }
+        if (apiPath.charAt(0) !== '/') {
+          showHostAddError('API 路径必须以 / 开头，例如 /sdk');
+          $('#host-add-api-path').focus();
+          return;
+        }
+        if (!state.hostPublicKey) {
+          showHostAddError(state.hostAddUnavailable || '缺少用于加密密码的公钥，请刷新页面后重试');
+          return;
+        }
+        var ciphertext;
+        try {
+          var bindingText = [hostId, name, address, portText, apiPath, username, insecure ? 'true' : 'false'].join('\u001f');
+          var bindingHash = bytesToBase64(sha256Bytes(new TextEncoder().encode(bindingText)));
+          var envelope = JSON.stringify({ v: 1, p: password, b: bindingHash });
+          if (new TextEncoder().encode(envelope).length > 190) {
+            showHostAddError('密码过长：页面加密格式还需附加安全绑定元数据，请缩短密码，或使用 tools/configure.py 在服务器本机配置');
+            return;
+          }
+          ciphertext = rsaOaepEncrypt(envelope, state.hostPublicKey);
+        } catch (encryptErr) {
+          showHostAddError((encryptErr && encryptErr.message) ? encryptErr.message : '密码加密失败，请刷新页面后重试');
+          return;
+        }
+        var failureMessage = '';
+        var run = await runPlugin('host_add', {
+          host_id: hostId,
+          name: name,
+          host: address,
+          port: portText,
+          api_path: apiPath,
+          username: username,
+          password_ciphertext: ciphertext,
+          insecure_tls: insecure ? 'true' : 'false'
+        }, null, null, function (_run, result) {
+          var raw = (result && result.output) || '';
+          var errorLine = raw.split(/\r?\n/).find(function (line) { return line.indexOf('错误：') === 0; });
+          failureMessage = (errorLine ? errorLine.replace(/^错误：\s*/, '') : '') || (result && result.error) || '添加主机失败';
+        });
+        var result = resultOf(run);
+        var ok = run && run.status === 'success' && result.status === 'success';
+        if (!ok) {
+          showHostAddError(failureMessage || '添加主机失败');
+          return;
+        }
+        closeHostAdd();
+        await initHosts(hostId);
+      }
+
+      function vmMemoryText(mb) {
+        var n = Number(mb);
+        if (!isFinite(n) || n <= 0) return '-';
+        return (n % 1024 === 0 ? (n / 1024) : (n / 1024).toFixed(1)) + ' GB';
+      }
+      function guestStateLabel(value) {
+        var labels = { running: '运行中', notRunning: '未运行', shuttingDown: '关机中', resetting: '重启中', standby: '待机', unknown: '未知' };
+        return labels[value] || value || '-';
+      }
+      function renderVmDetailEmpty() {
+        var content = $('#vm-detail-content');
+        var empty = $('#vm-detail-empty');
+        if (content) content.style.display = 'none';
+        if (empty) empty.style.display = '';
+      }
+      function renderVmList() {
+        var list = $('#vm-list');
+        if (!list) return;
+        var keyword = ($('#vm-search').value || '').trim().toLowerCase();
+        var filtered = state.vms.filter(function (vm) {
+          if (!keyword) return true;
+          return [vm.name, vm.guest_os, vm.ip, vm.hostname].some(function (value) {
+            return String(value || '').toLowerCase().indexOf(keyword) >= 0;
+          });
+        });
+        var countLabel = $('#vm-count-label');
+        if (countLabel) countLabel.textContent = '共 ' + state.vms.length + ' 台虚拟机';
+        var filteredLabel = $('#vm-filtered-count');
+        if (filteredLabel) filteredLabel.textContent = keyword ? ('筛选结果 ' + filtered.length + ' 台') : '';
+        if (!state.vms.length) {
+          list.innerHTML = '<div class="vm-list-empty">当前 ESXi 主机上没有虚拟机</div>';
+          return;
+        }
+        if (!filtered.length) {
+          list.innerHTML = '<div class="vm-list-empty">没有匹配「' + escHtml(keyword) + '」的虚拟机</div>';
+          return;
+        }
+        list.innerHTML = filtered.map(function (vm) {
+          var active = vm.name === state.selectedVmName ? ' active' : '';
+          var sub = (vm.guest_os || '-') + (vm.ip ? ' · ' + vm.ip : '');
+          return '<button type="button" class="vm-list-item' + active + '" data-vm-name="' + escHtml(vm.name) + '">' +
+            '<span class="vm-state-dot ' + escHtml(vm.power_state) + '"></span>' +
+            '<span class="vm-list-main"><span class="vm-list-name">' + escHtml(vm.name) + '</span>' +
+              '<span class="vm-list-sub">' + escHtml(sub) + '</span></span>' +
+            '<span class="vm-list-state">' + escHtml(vm.power_label || '') + '</span>' +
+          '</button>';
+        }).join('');
+      }
+      function vmInfoRow(label, valueHtml, mono) {
+        return '<div class="vm-info-row"><div class="vm-info-key">' + escHtml(label) + '</div>' +
+          '<div class="vm-info-val' + (mono ? ' mono' : '') + '">' + valueHtml + '</div></div>';
+      }
+      function vmHardwareItem(title, detailHtml) {
+        return '<div class="vm-hardware-item"><strong>' + escHtml(title) + '</strong><div>' + detailHtml + '</div></div>';
+      }
+      function renderVmDetail(d) {
+        var content = $('#vm-detail-content');
+        var empty = $('#vm-detail-empty');
+        if (!content || !empty) return;
+        empty.style.display = 'none';
+        content.style.display = '';
+        var deleteDisabled = d.power_state !== 'poweredOff';
+        var deleteTitle = '';
+        if (d.power_state === 'poweredOn') deleteTitle = '开机状态下不能删除，请先关闭虚拟机';
+        else if (deleteDisabled) deleteTitle = '请先关闭虚拟机（挂起状态需先恢复并关机）';
+        var powerSelect = '<select class="vm-power-select" id="vm-power-select" title="电源操作" aria-label="电源操作">' +
+          '<option value="" selected disabled hidden>电源</option>' +
+          ['开机', '关机', '强制断电', '重启', '强制重启', '挂起'].map(function (op) {
+            return '<option value="' + op + '">' + op + '</option>';
+          }).join('') + '</select>';
+        var actions = [
+          powerSelect,
+          '<button type="button" class="btn" data-vm-goto="edit">编辑</button>',
+          '<button type="button" class="btn" data-vm-goto="snapshots">快照</button>',
+          '<button type="button" class="btn" data-vm-goto="delete"' + (deleteDisabled ? ' disabled' : '') +
+            (deleteTitle ? ' title="' + escHtml(deleteTitle) + '"' : '') + '>删除</button>'
+        ].join('');
+        var ipHtml = d.ip_addresses && d.ip_addresses.length
+          ? d.ip_addresses.map(function (ip) { return escHtml(ip); }).join('<br>')
+          : '-';
+        var compat = (d.host_version ? d.host_version + ' · ' : '') + '硬件版本 ' + (d.hardware_version || '-');
+        var general =
+          '<div class="vm-info-card"><h4>基本信息</h4>' +
+            vmInfoRow('客户机操作系统', escHtml(d.guest_os || '-')) +
+            vmInfoRow('兼容性', escHtml(compat)) +
+            vmInfoRow('VMware Tools', escHtml((d.tools_label || '-') + (d.tools_version ? ' · 版本 ' + d.tools_version : ''))) +
+            vmInfoRow('客户机状态', escHtml(guestStateLabel(d.guest_state))) +
+            vmInfoRow('客户机主机名', escHtml(d.hostname || '-')) +
+            vmInfoRow('IP 地址', ipHtml) +
+            vmInfoRow('所在主机', escHtml(d.host_name || '-')) +
+            vmInfoRow('数据存储', escHtml((d.datastores || []).join('、') || '-')) +
+            vmInfoRow('固件', escHtml(d.firmware || '-')) +
+            vmInfoRow('UUID', escHtml(d.uuid || '-'), true) +
+            vmInfoRow('实例 UUID', escHtml(d.instance_uuid || '-'), true) +
+            vmInfoRow('VMX 路径', escHtml(d.vmx_path || '-'), true) +
+            vmInfoRow('备注', escHtml(d.annotation || '-')) +
+          '</div>';
+        var hardwareItems = [
+          vmHardwareItem('CPU', escHtml((d.cpu || '-') + ' vCPUs')),
+          vmHardwareItem('内存', escHtml(vmMemoryText(d.memory_mb)))
+        ];
+        (d.disks || []).forEach(function (disk) {
+          hardwareItems.push(vmHardwareItem(disk.label, escHtml(disk.capacity_gb + ' GB · ' + (disk.thin_provisioned ? '精简置备' : '厚置备')) +
+            '<div class="muted">' + escHtml(disk.datastore + ' · ' + disk.file_name) + '</div>'));
+        });
+        (d.nics || []).forEach(function (nic) {
+          hardwareItems.push(vmHardwareItem(nic.label, escHtml(nic.network + ' · ' + (nic.connected ? '已连接' : '未连接')) +
+            '<div class="muted">MAC ' + escHtml(nic.mac) + ' · ' + escHtml(nic.type) + '</div>'));
+        });
+        (d.cdroms || []).forEach(function (cdrom) {
+          hardwareItems.push(vmHardwareItem(cdrom.label, escHtml(cdrom.iso || '-') + ' · ' + (cdrom.connected ? '已连接' : '未连接')));
+        });
+        var hardware = '<div class="vm-info-card"><h4>硬件配置</h4><div class="vm-hardware-list">' + hardwareItems.join('') + '</div></div>';
+        var snaps = d.snapshots || { count: 0, current: '', items: [] };
+        var snapshotHtml = '<div class="vm-info-card span-2"><h4>快照<span class="muted">' + escHtml((snaps.count || 0) + ' 个快照') + '</span></h4>' +
+          '<div class="vm-snapshot-line"><span>当前快照: ' + escHtml(snaps.current || '无') + '</span></div>';
+        if (snaps.items && snaps.items.length) {
+          snapshotHtml += '<div class="vm-snapshot-list">' + snaps.items.map(function (item) {
+            return '<span class="vm-snapshot-chip">' + '&nbsp;&nbsp;'.repeat(Math.min(item.depth || 0, 8)) +
+              escHtml(item.name) + (item.is_current ? ' ★' : '') + '</span>';
+          }).join('') + '</div>';
+        }
+        snapshotHtml += '</div>';
+        var mismatch = '';
+        if (d.guest_os && d.configured_guest_os && d.guest_os !== '-' && d.configured_guest_os !== '-' &&
+            d.guest_os.toLowerCase() !== d.configured_guest_os.toLowerCase()) {
+          mismatch = '<div class="vm-alert">此虚拟机配置的客户机操作系统（' + escHtml(d.configured_guest_os) +
+            '）与当前运行的客户机（' + escHtml(d.guest_os) + '）不匹配。您可在左侧列表中切换虚拟机，或点击右侧「编辑」调整配置。</div>';
+        }
+        content.innerHTML =
+          '<div class="vm-detail-head">' +
+            '<div><h3 class="vm-detail-name">' + escHtml(d.name) +
+              ' <span class="vm-power-badge ' + escHtml(d.power_state) + '">' + escHtml(d.power_label || '') + '</span></h3>' +
+              '<div class="vm-detail-sub"><span>' + escHtml(d.ip_addresses && d.ip_addresses[0] || '无 IP') + '</span><span>·</span>' +
+              '<span>' + escHtml(d.hostname || '未知客户机主机名') + '</span><span>·</span>' +
+              '<span>客户机' + escHtml(guestStateLabel(d.guest_state)) + '</span></div>' +
+            '</div>' +
+            '<div class="vm-detail-actions">' + actions + '</div>' +
+          '</div>' + mismatch +
+          '<div class="vm-detail-grid">' + general + hardware + snapshotHtml + '</div>' +
+          '<pre class="output vm-detail-output" id="vm-detail-output"></pre>';
+      }
+      function selectVm(name, force) {
+        if (!name || state.busy) return;
+        if (!force && state.vmDetail && state.vmDetail.name === name) return;
+        if (state.editAdditionsVm !== name) { state.editAdditions = []; state.editAdditionsVm = name; }
+        state.selectedVmName = name;
+        renderVmList();
+        var content = $('#vm-detail-content');
+        var empty = $('#vm-detail-empty');
+        if (!content || !empty) return;
+        empty.style.display = 'none';
+        content.style.display = '';
+        content.innerHTML = '<div class="vm-detail-empty"><span class="spinner"></span><div>正在加载「' + escHtml(name) + '」的状态与配置…</div></div>';
+        var pending = runPlugin('vm_detail', { vm_name: name }, null, function (_run, result) {
+          try {
+            var detail = JSON.parse(result.output || '');
+            if (state.selectedVmName !== name) return;
+            state.vmDetail = detail;
+            renderVmDetail(detail);
+            renderEditSettings();
+          } catch (err) {
+            content.innerHTML = '<div class="vm-detail-empty">虚拟机详情数据解析失败，请点击刷新重试</div>';
+          }
+        });
+        if (pending && pending.then) {
+          pending.then(function (run) {
+            if (!run && state.selectedVmName === name) {
+              content.innerHTML = '<div class="vm-detail-empty">加载虚拟机详情失败，请确认虚拟机仍存在后重试</div>';
+            }
+          });
+        }
+      }
+      function loadVms() {
+        if (state.busy) return null;
+        var list = $('#vm-list');
+        if (!state.vms.length && list) list.innerHTML = '<div class="vm-list-empty">正在加载虚拟机…</div>';
+        var pending = runPlugin('vm_inventory', {}, null, function (_run, result) {
+          var data = parseInventoryOutput(result.output || '');
+          if (!data) {
+            toast('虚拟机清单数据解析失败', 'error');
+            return;
+          }
+          state.vms = data.vms || [];
+          state.loaded.vms = true;
+          updateVmNames(state.vms.map(function (vm) { return vm.name; }));
+          if (!state.selectedVmName || !state.vms.some(function (vm) { return vm.name === state.selectedVmName; })) {
+            state.selectedVmName = state.vms.length ? state.vms[0].name : '';
+            state.vmDetail = null;
+          }
+          renderVmList();
+          if (state.selectedVmName) {
+            setTimeout(function () { selectVm(state.selectedVmName, true); }, 0);
+          } else {
+            renderVmDetailEmpty();
+          }
+        });
+        if (pending && pending.then) {
+          pending.then(function (run) {
+            if (!run && !state.vms.length && list) {
+              list.innerHTML = '<div class="vm-list-empty">加载虚拟机清单失败，请点击左上角「刷新」重试</div>';
+            }
+          });
+        }
+        return pending;
+      }
+      function afterVmMutation() {
+        invalidateVmCaches();
+        state.loaded.vms = false;
+        setTimeout(function () {
+          if ($('#panel-vms').classList.contains('active')) loadVms();
+          else ensureVmNames();
+        }, 0);
+      }
+      function goVmRelatedTab(tab) {
+        var map = { power: 'ops-power', snapshots: 'ops-snapshots', edit: 'ops-edit', delete: 'ops-delete', manage: 'ops-edit', ops: 'ops-power', provision: 'ops-provision', register: 'ops-register' };
+        openVmOps(map[tab] || 'ops-power');
+      }
+      function openVmPowerOperation(operation) {
+        if (!operation || !state.selectedVmName) return;
+        state.powerConfirm = { vm: state.selectedVmName, operation: operation };
+        var vmLabel = $('#power-confirm-vm-label');
+        if (vmLabel) vmLabel.textContent = state.selectedVmName;
+        var opLabel = $('#power-confirm-op-label');
+        if (opLabel) opLabel.textContent = operation;
+        openVmOps('ops-power-confirm');
+      }
+      function editTypeLabel(type) {
+        var labels = {
+          VirtualLsiLogicSasController: 'LSI Logic SAS',
+          VirtualLsiLogicSASController: 'LSI Logic SAS',
+          VirtualLsiLogicController: 'LSI Logic',
+          VirtualBusLogicController: 'BusLogic',
+          ParaVirtualSCSIController: 'VMware Paravirtual',
+          VirtualAHCIController: 'SATA',
+          VirtualSATAController: 'SATA',
+          VirtualUSBXHCIController: 'USB 3.1',
+          VirtualUSBController: 'USB 2.0',
+          VirtualE1000e: 'E1000e',
+          VirtualE1000: 'E1000',
+          VirtualVmxnet3: 'VMXNET3',
+          VirtualVmxnet: 'VMXNET',
+          VirtualPCNet32: 'PCNet32',
+          VirtualCdrom: 'CD/DVD',
+          VirtualMachineVideoCard: '默认设置'
+        };
+        return labels[type] || type || '-';
+      }
+
+      function editDeviceTitle(kind, index, device) {
+        var label = device && device.label ? device.label : '';
+        if (kind === 'disk') return '硬盘 ' + (index + 1);
+        if (kind === 'nic') return '网络适配器 ' + (index + 1);
+        if (kind === 'cdrom') return 'CD/DVD 驱动器 ' + (index + 1);
+        if (kind === 'scsi') return label.replace(/^SCSI controller/i, 'SCSI 控制器');
+        if (kind === 'sata') return label.replace(/^SATA controller/i, 'SATA 控制器');
+        if (kind === 'usb') return 'USB 控制器 ' + (index + 1);
+        if (kind === 'video') return '显卡';
+        return label || '设备';
+      }
+
+      var CONTROLLER_TYPE_OPTIONS = {
+        scsi: [
+          ['VirtualLsiLogicSASController', 'LSI Logic SAS'],
+          ['VirtualLsiLogicController', 'LSI Logic'],
+          ['VirtualBusLogicController', 'BusLogic'],
+          ['ParaVirtualSCSIController', 'VMware Paravirtual']
+        ],
+        sata: [['VirtualAHCIController', 'AHCI']],
+        usb: [
+          ['VirtualUSBXHCIController', 'USB 3.1'],
+          ['VirtualUSBController', 'USB 2.0']
+        ]
+      };
+
+      function normalizeControllerType(type) {
+        return type === 'VirtualLsiLogicSasController' ? 'VirtualLsiLogicSASController' : String(type || '');
+      }
+
+      function controllerTypeOptions(kind, currentType) {
+        var cur = normalizeControllerType(currentType);
+        var options = CONTROLLER_TYPE_OPTIONS[kind] || [];
+        var html = '';
+        var known = options.some(function (item) { return item[0] === cur; });
+        if (cur && !known) html += '<option value="' + escHtml(cur) + '" selected>' + escHtml(editTypeLabel(cur)) + '</option>';
+        html += options.map(function (item) {
+          return '<option value="' + escHtml(item[0]) + '"' + (item[0] === cur ? ' selected' : '') + '>' + escHtml(item[1]) + '</option>';
+        }).join('');
+        return html;
+      }
+
+      function isoShortName(iso) {
+        var s = String(iso || '');
+        var i = s.lastIndexOf('/');
+        return i >= 0 ? s.slice(i + 1) : s;
+      }
+
+      function findEditRow(key) {
+        var rows = document.querySelectorAll('#edit-hardware-list .vm-edit-row');
+        for (var i = 0; i < rows.length; i++) {
+          if (rows[i].getAttribute('data-device-key') === String(key)) return rows[i];
+        }
+        return null;
+      }
+
+      function renderEditSettings() {
+        var holder = $('#edit-hardware-list');
+        if (!holder) return;
+        var d = state.vmDetail;
+        if (!d || d.name !== state.selectedVmName) {
+          holder.innerHTML = '<div class="vm-list-empty">正在加载虚拟机硬件…</div>';
+          return;
+        }
+        var esc = escHtml;
+        var rows = [];
+        var cpu = parseInt(d.cpu, 10) || 1;
+        rows.push('<div class="vm-edit-row"><div class="vm-edit-row-title"><span class="edit-chev">›</span><span>CPU</span></div>' +
+          '<div class="vm-edit-row-body"><input class="vm-edit-input" id="reconfig-cpu" type="number" min="1" max="1024" value="' + esc(cpu) + '">' +
+          '<span class="vm-edit-info" title="vCPU 数量（需关机后保存）">i</span></div></div>');
+        var memMb = parseInt(d.memory_mb, 10) || 0;
+        var useGb = memMb > 0 && memMb % 1024 === 0;
+        var memValue = useGb ? (memMb / 1024) : memMb;
+        rows.push('<div class="vm-edit-row"><div class="vm-edit-row-title"><span class="edit-chev">›</span><span>内存</span></div>' +
+          '<div class="vm-edit-row-body"><input class="vm-edit-input" id="reconfig-memory" type="number" min="1" step="1" value="' + esc(memValue) + '">' +
+          '<select class="vm-edit-unit" id="reconfig-memory-unit"><option value="GB"' + (useGb ? ' selected' : '') + '>GB</option>' +
+          '<option value="MB"' + (!useGb ? ' selected' : '') + '>MB</option></select></div></div>');
+        (d.disks || []).forEach(function (disk, idx) {
+          rows.push('<div class="vm-edit-row" data-device-key="' + esc(disk.key) + '" data-device-kind="disk"><div class="vm-edit-row-title"><span class="edit-chev">›</span><span>' + esc(editDeviceTitle('disk', idx, disk)) + '</span></div>' +
+            '<div class="vm-edit-row-body"><input class="vm-edit-input vm-edit-disk-size" data-disk-index="' + idx + '" type="number" min="1" max="65536" value="' + esc(disk.capacity_gb) + '" title="只能增大原有容量">' +
+            '<select class="vm-edit-unit" disabled><option>GB</option></select>' +
+            '<button type="button" class="vm-edit-remove" data-edit-remove="disk" data-device-key="' + esc(disk.key) + '" data-remove-title="移除硬盘（VMDK 文件保留在数据存储）" title="移除硬盘（VMDK 文件保留在数据存储）">×</button></div></div>');
+        });
+        var controllers = (d.controllers || []).slice().sort(function (a, b) {
+          var order = { scsi: 0, sata: 1, usb: 2 };
+          return (order[a.kind] === undefined ? 9 : order[a.kind]) - (order[b.kind] === undefined ? 9 : order[b.kind]);
+        });
+        var usbCount = 0;
+        controllers.forEach(function (c) {
+          var idx = c.kind === 'usb' ? usbCount++ : 0;
+          var ctype = normalizeControllerType(c.type);
+          var disabled = c.kind === 'sata';
+          rows.push('<div class="vm-edit-row" data-device-key="' + esc(c.key) + '" data-device-kind="controller"><div class="vm-edit-row-title"><span class="edit-chev">›</span><span>' + esc(editDeviceTitle(c.kind, idx, c)) + '</span></div>' +
+            '<div class="vm-edit-row-body"><select class="vm-edit-select vm-edit-controller-type" data-key="' + esc(c.key) + '" data-controller-kind="' + esc(c.kind) + '" data-original-type="' + esc(ctype) + '" title="' + (disabled ? 'ESXi 仅支持 AHCI 类型的 SATA 控制器' : '控制器类型（需关机后保存）') + '"' + (disabled ? ' disabled' : '') + '>' +
+            controllerTypeOptions(c.kind, ctype) + '</select>' +
+            '<button type="button" class="vm-edit-remove" data-edit-remove="controller" data-device-key="' + esc(c.key) + '" data-remove-title="移除控制器" title="移除控制器">×</button></div></div>');
+        });
+        (d.nics || []).forEach(function (nic, idx) {
+          var netList = (d.networks || []).slice();
+          var curNet = nic.network || '';
+          if (curNet && curNet !== '-' && netList.indexOf(curNet) < 0) netList.unshift(curNet);
+          var netOptions = netList.map(function (name) {
+            return '<option value="' + esc(name) + '"' + (name === curNet ? ' selected' : '') + '>' + esc(name) + '</option>';
+          }).join('');
+          if (!netOptions) netOptions = '<option value="' + esc(curNet) + '">' + esc(curNet || '-') + '</option>';
+          rows.push('<div class="vm-edit-row" data-device-key="' + esc(nic.key) + '" data-device-kind="nic"><div class="vm-edit-row-title"><span class="edit-chev">›</span><span>' + esc(editDeviceTitle('nic', idx, nic)) + '</span></div>' +
+            '<div class="vm-edit-row-body"><select class="vm-edit-select vm-edit-nic-network" data-index="' + idx + '" data-original="' + esc(curNet) + '" title="网络适配器连接的虚拟网络">' + netOptions + '</select>' +
+            '<label class="vm-edit-check"><input class="vm-edit-connect" data-kind="nic" data-index="' + idx + '" type="checkbox"' + (nic.connected ? ' checked' : '') + '>连接</label>' +
+            '<button type="button" class="vm-edit-remove" data-edit-remove="nic" data-device-key="' + esc(nic.key) + '" data-remove-title="移除网络适配器" title="移除网络适配器">×</button></div></div>');
+        });
+        (d.cdroms || []).forEach(function (cdrom, idx) {
+          var origIso = cdrom.iso && cdrom.iso !== '-' ? cdrom.iso : '';
+          var backingType = cdrom.backing_type || '';
+          var origMode = backingType ? (backingType.indexOf('Iso') >= 0 ? 'iso' : 'client') : (origIso ? 'iso' : 'client');
+          rows.push('<div class="vm-edit-row" data-device-key="' + esc(cdrom.key) + '" data-device-kind="cdrom" data-original-mode="' + origMode + '" data-original-iso="' + esc(origIso) + '" data-iso="' + esc(origIso) + '">' +
+            '<div class="vm-edit-row-title"><span class="edit-chev">›</span><span>' + esc(editDeviceTitle('cdrom', idx, cdrom)) + '</span></div>' +
+            '<div class="vm-edit-row-body"><select class="vm-edit-select vm-edit-cdrom-mode" title="CD/DVD 介质类型">' +
+              '<option value="iso"' + (origMode === 'iso' ? ' selected' : '') + '>数据存储 ISO 文件</option>' +
+              '<option value="client"' + (origMode === 'client' ? ' selected' : '') + '>客户端设备</option>' +
+            '</select>' +
+            '<span class="vm-edit-iso-name" title="' + esc(origIso) + '"' + (origMode === 'iso' ? '' : ' style="display:none"') + '>' + esc(origIso ? isoShortName(origIso) : '未选择 ISO') + '</span>' +
+            '<button type="button" class="btn vm-edit-choose-iso" data-choose-iso="' + esc(cdrom.key) + '"' + (origMode === 'iso' ? '' : ' style="display:none"') + '>选择 ISO…</button>' +
+            '<label class="vm-edit-check"><input class="vm-edit-connect" data-kind="cdrom" data-index="' + idx + '" type="checkbox"' + (cdrom.connected ? ' checked' : '') + '>连接</label>' +
+            '<button type="button" class="vm-edit-remove" data-edit-remove="cdrom" data-device-key="' + esc(cdrom.key) + '" data-remove-title="移除 CD/DVD 驱动器" title="移除 CD/DVD 驱动器">×</button></div></div>');
+        });
+        if (d.video) {
+          var v = d.video;
+          var vAuto = v.use_auto_detect !== 'false';
+          var vDisplays = parseInt(v.num_displays, 10) || 1;
+          var vRamKb = parseFloat(v.video_ram_kb) || 0;
+          var vRamMb = vRamKb > 0 ? Math.round(vRamKb / 1024 * 1000) / 1000 : 16;
+          var displayOptions = '';
+          for (var di = 1; di <= 10; di++) {
+            displayOptions += '<option value="' + di + '"' + (di === vDisplays ? ' selected' : '') + '>' + di + '</option>';
+          }
+          rows.push('<div class="vm-edit-row" data-device-key="' + esc(v.key) + '" data-device-kind="video" data-original-auto="' + (vAuto ? 'true' : 'false') + '" data-original-displays="' + esc(vDisplays) + '" data-original-ram-kb="' + esc(vRamKb) + '">' +
+            '<div class="vm-edit-row-title"><span class="edit-chev">›</span><span>显卡</span></div>' +
+            '<div class="vm-edit-row-body"><select class="vm-edit-select vm-edit-video-mode" id="vm-edit-video-mode" title="显卡显示设置">' +
+              '<option value="default"' + (vAuto ? ' selected' : '') + '>默认设置</option>' +
+              '<option value="custom"' + (!vAuto ? ' selected' : '') + '>自定义设置</option></select>' +
+              '<span class="vm-edit-video-custom"' + (vAuto ? ' style="display:none"' : '') + '>显示器 <select class="vm-edit-unit" id="vm-edit-video-displays">' + displayOptions + '</select>' +
+              '显存 <input class="vm-edit-input" id="vm-edit-video-ram" type="number" min="4" max="2048" step="1" value="' + esc(vRamMb) + '"> MB</span>' +
+            '</div></div>');
+        }
+        var pending = state.editAdditionsVm === state.selectedVmName ? (state.editAdditions || []) : [];
+        pending.forEach(function (change) {
+          var label = '';
+          if (change.op === 'add_disk') label = '新硬盘 ' + change.capacity_gb + ' GB · ' + change.datastore;
+          else if (change.op === 'add_nic') label = '新网络适配器 · ' + change.network;
+          else if (change.op === 'add_cdrom') label = '新 CD/DVD 驱动器';
+          else if (change.op === 'add_controller') label = '新 ' + String(change.type || '').toUpperCase() + ' 控制器';
+          rows.push('<div class="vm-edit-row"><div class="vm-edit-row-title"><span class="edit-chev">＋</span><span>' + esc(label) + '</span></div>' +
+            '<div class="vm-edit-row-body"><span class="muted">待保存（点击保存修改后生效）</span></div></div>');
+        });
+        holder.innerHTML = rows.join('');
+      }
+
+      function collectHardwareChanges() {
+        var d = state.vmDetail;
+        if (!d) return [];
+        var changes = [];
+        var failed = false;
+        function fail(message) { toast(message, 'error'); failed = true; }
+        function rowOf(el) { return el && el.closest ? el.closest('.vm-edit-row') : null; }
+        function isRemoved(el) { var row = rowOf(el); return !!(row && row.getAttribute('data-removed') === '1'); }
+        document.querySelectorAll('#edit-hardware-list .vm-edit-row[data-removed="1"]').forEach(function (row) {
+          var key = row.getAttribute('data-device-key');
+          if (key) changes.push({ op: 'remove', key: key });
+        });
+        document.querySelectorAll('.vm-edit-disk-size').forEach(function (input) {
+          if (isRemoved(input)) return;
+          var idx = parseInt(input.getAttribute('data-disk-index'), 10);
+          var disk = (d.disks || [])[idx];
+          if (!disk) return;
+          var value = parseFloat(input.value);
+          if (!isFinite(value) || value < 1 || value > 65536) { fail('硬盘容量必须在 1-65536 GB 之间'); return; }
+          if (Math.abs(value - Number(disk.capacity_gb)) <= 0.001) return;
+          if (value < Number(disk.capacity_gb)) { fail('硬盘容量只能增大，不能缩小'); return; }
+          changes.push({ kind: 'disk', key: disk.key, capacity_gb: value });
+        });
+        document.querySelectorAll('.vm-edit-controller-type').forEach(function (sel) {
+          if (isRemoved(sel) || sel.disabled) return;
+          var orig = normalizeControllerType(sel.getAttribute('data-original-type'));
+          var value = normalizeControllerType(sel.value);
+          if (value && value !== orig) changes.push({ kind: 'controller', key: sel.getAttribute('data-key'), type: value });
+        });
+        document.querySelectorAll('#edit-hardware-list .vm-edit-row[data-device-kind="nic"]').forEach(function (row) {
+          if (row.getAttribute('data-removed') === '1') return;
+          var key = row.getAttribute('data-device-key');
+          var sel = row.querySelector('.vm-edit-nic-network');
+          var box = row.querySelector('.vm-edit-connect');
+          var idx = parseInt(sel.getAttribute('data-index'), 10);
+          var nic = (d.nics || [])[idx];
+          if (!nic) return;
+          var change = null;
+          if (sel.value !== sel.getAttribute('data-original')) change = { kind: 'nic', key: key, network: sel.value };
+          if (box.checked !== !!nic.connected) {
+            change = change || { kind: 'nic', key: key };
+            change.connected = !!box.checked;
+          }
+          if (change) changes.push(change);
+        });
+        document.querySelectorAll('#edit-hardware-list .vm-edit-row[data-device-kind="cdrom"]').forEach(function (row) {
+          if (row.getAttribute('data-removed') === '1') return;
+          var key = row.getAttribute('data-device-key');
+          var cdrom = (d.cdroms || []).filter(function (c) { return String(c.key) === String(key); })[0];
+          if (!cdrom) return;
+          var modeSel = row.querySelector('.vm-edit-cdrom-mode');
+          var box = row.querySelector('.vm-edit-connect');
+          var origMode = row.getAttribute('data-original-mode') || 'iso';
+          var origIso = row.getAttribute('data-original-iso') || '';
+          var iso = row.getAttribute('data-iso') || '';
+          var idx = (d.cdroms || []).indexOf(cdrom);
+          var change = null;
+          if (modeSel.value === 'iso') {
+            if (!iso) { fail('请为 ' + editDeviceTitle('cdrom', idx, cdrom) + ' 选择 ISO 文件'); return; }
+            if (origMode !== 'iso' || iso !== origIso) change = { kind: 'cdrom', key: key, iso: iso };
+          } else if (modeSel.value === 'client') {
+            if (origMode !== 'client') change = { kind: 'cdrom', key: key, mode: 'client' };
+          }
+          if (box.checked !== !!cdrom.connected) {
+            change = change || { kind: 'cdrom', key: key };
+            change.connected = !!box.checked;
+          }
+          if (change) changes.push(change);
+        });
+        var videoRow = document.querySelector('#edit-hardware-list .vm-edit-row[data-device-kind="video"]');
+        if (videoRow && d.video && videoRow.getAttribute('data-removed') !== '1') {
+          var v = d.video;
+          var modeSel = videoRow.querySelector('.vm-edit-video-mode');
+          var origAuto = videoRow.getAttribute('data-original-auto') === 'true';
+          var wantAuto = modeSel.value !== 'custom';
+          if (wantAuto && origAuto) {
+            // 保持默认设置
+          } else if (wantAuto && !origAuto) {
+            changes.push({ kind: 'video', key: v.key, auto_detect: true });
+          } else {
+            var dispSel = videoRow.querySelector('#vm-edit-video-displays');
+            var ramInput = videoRow.querySelector('#vm-edit-video-ram');
+            var disp = parseInt(dispSel.value, 10);
+            var ram = parseFloat(ramInput.value);
+            if (!isFinite(disp) || disp < 1 || disp > 10) { fail('显示器数量必须在 1-10 之间'); }
+            else if (!isFinite(ram) || ram < 4 || ram > 2048) { fail('显存大小必须在 4-2048 MB 之间'); }
+            else {
+              var origDisp = parseInt(videoRow.getAttribute('data-original-displays'), 10);
+              var origKb = parseFloat(videoRow.getAttribute('data-original-ram-kb'));
+              var ramKb = Math.round(ram * 1024);
+              if (!origAuto || disp !== origDisp || ramKb !== Math.round(origKb)) {
+                changes.push({ kind: 'video', key: v.key, auto_detect: false, num_displays: disp, video_ram_mb: ram });
+              }
+            }
+          }
+        }
+        return failed ? null : changes;
+      }
+
+      function snapshotTimeText(value) {
+        if (!value) return '';
+        const parsed = new Date(value);
+        if (isNaN(parsed.getTime())) return value;
+        const pad = function (number) { return (number < 10 ? '0' : '') + number; };
+        return parsed.getFullYear() + '-' + pad(parsed.getMonth() + 1) + '-' + pad(parsed.getDate()) + ' ' +
+          pad(parsed.getHours()) + ':' + pad(parsed.getMinutes()) + ':' + pad(parsed.getSeconds());
+      }
+      function snapshotSelectedSnapshot() {
+        const data = state.snapshotData;
+        if (!data || state.snapshotSelectedRef === '__current__') return null;
+        return (data.snapshots || []).filter(function (item) { return item.ref === state.snapshotSelectedRef; })[0] || null;
+      }
+      function updateSnapshotButtons() {
+        const createBtn = $('#snap-create-btn');
+        if (!createBtn) return;
+        const hasVm = !!state.selectedVmName;
+        const data = state.snapshotData && state.snapshotData.vm_name === state.selectedVmName ? state.snapshotData : null;
+        const selected = snapshotSelectedSnapshot();
+        const busy = state.busy;
+        const setDisabled = function (id, disabled) {
+          const button = $('#' + id);
+          if (button) button.disabled = !!disabled;
+        };
+        setDisabled('snap-create-btn', busy || !hasVm);
+        setDisabled('snap-restore-btn', busy || !selected);
+        setDisabled('snap-delete-btn', busy || !selected);
+        setDisabled('snap-edit-btn', busy || !selected);
+        setDisabled('snap-delete-all-btn', busy || !data || !data.count);
+        setDisabled('snap-consolidate-btn', busy || !hasVm);
+        setDisabled('snap-refresh-btn', busy || !hasVm);
+      }
+      function renderSnapshotManager() {
+        const tree = $('#snap-tree');
+        if (!tree) return;
+        const data = state.snapshotData;
+        if (!data || data.vm_name !== state.selectedVmName) {
+          tree.innerHTML = '<div class="snap-empty">正在读取快照…</div>';
+          updateSnapshotButtons();
+          return;
+        }
+        const items = data.snapshots || [];
+        if (state.snapshotSelectedRef !== '__current__' && !items.some(function (item) { return item.ref === state.snapshotSelectedRef; })) {
+          state.snapshotSelectedRef = '__current__';
+        }
+        const currentRef = data.current_ref || '';
+        const currentRow = { ref: '__current__', name: '您在此处' };
+        const rowHtml = function (item, depth) {
+          const selected = item.ref === state.snapshotSelectedRef;
+          const isHere = item.ref === '__current__';
+          const meta = isHere ? '' : snapshotTimeText(item.created) + (item.state_label ? ' · ' + item.state_label : '');
+          return '<div class="snap-row' + (selected ? ' selected' : '') + (isHere ? ' current-state' : '') + '" data-snap-ref="' + escHtml(item.ref) + '" style="padding-left:' + (12 + depth * 20) + 'px">' +
+            '<span class="snap-node-icon">' + (isHere ? '◉' : '▸') + '</span>' +
+            '<span class="snap-row-name">' + escHtml(item.name) + '</span>' +
+            (item.is_current && !isHere ? '<span class="snap-current-tag">当前快照</span>' : '') +
+            (meta ? '<span class="snap-row-meta">' + escHtml(meta) + '</span>' : '') +
+          '</div>';
+        };
+        const rows = [];
+        let insertedCurrent = false;
+        items.forEach(function (item) {
+          rows.push(rowHtml(item, (item.depth || 0) + 1));
+          if (currentRef && item.ref === currentRef) {
+            rows.push(rowHtml(currentRow, (item.depth || 0) + 2));
+            insertedCurrent = true;
+          }
+        });
+        if (!insertedCurrent) rows.unshift(rowHtml(currentRow, 1));
+        tree.innerHTML =
+          '<div class="snap-root"><span class="snap-node-icon">▣</span><span>' + escHtml(data.vm_name) + '</span>' +
+          '<span class="snap-count">' + items.length + ' 个快照</span></div>' + rows.join('');
+        const selected = snapshotSelectedSnapshot();
+        const label = $('#snap-selected-label');
+        const hint = $('#snap-hint');
+        if (label) {
+          label.textContent = selected
+            ? '已选择：' + selected.name + (selected.created ? ' · ' + snapshotTimeText(selected.created) : '') + (selected.state_label ? ' · ' + selected.state_label : '')
+            : '当前选择：您在此处（' + (currentRef && data.current_name ? '当前快照：' + data.current_name : '当前状态') + '）';
+        }
+        if (hint) hint.textContent = selected ? (selected.description ? '说明：' + selected.description : '此快照没有说明') : '选择快照后可还原 / 删除 / 编辑';
+        updateSnapshotButtons();
+      }
+      function loadSnapshotData(force) {
+        const name = state.selectedVmName;
+        if (!name) {
+          state.snapshotData = null;
+          renderSnapshotManager();
+          return;
+        }
+        if (!force && state.snapshotData && state.snapshotData.vm_name === name) {
+          renderSnapshotManager();
+          return;
+        }
+        if (state.snapshotLoading) return;
+        state.snapshotLoading = true;
+        const tree = $('#snap-tree');
+        if (tree) tree.innerHTML = '<div class="snap-empty"><span class="spinner"></span>正在读取快照…</div>';
+        const pending = runPlugin('snapshot_data', { vm_name: name }, null, function (_run, result) {
+          let data = null;
+          try { data = JSON.parse(result.output || ''); } catch (e) { /* ignore malformed response */ }
+          state.snapshotLoading = false;
+          if (!data || data.vm_name !== state.selectedVmName) return;
+          state.snapshotData = data;
+          if (state.snapshotSelectedRef !== '__current__' && !(data.snapshots || []).some(function (item) { return item.ref === state.snapshotSelectedRef; })) {
+            state.snapshotSelectedRef = '__current__';
+          }
+          renderSnapshotManager();
+        });
+        if (pending && pending.then) {
+          pending.then(function (run) {
+            state.snapshotLoading = false;
+            if (!run && state.selectedVmName === name) {
+              if (tree) tree.innerHTML = '<div class="snap-empty">快照数据加载失败，请点击刷新重试</div>';
+              updateSnapshotButtons();
+            }
+          });
+        } else {
+          state.snapshotLoading = false;
+        }
+      }
+      function hideSnapshotEditor() {
+        const editor = $('#snap-editor');
+        if (editor) editor.hidden = true;
+        state.snapshotEditorMode = '';
+      }
+      function openSnapshotEditor(mode) {
+        if (!state.selectedVmName) return;
+        const editor = $('#snap-editor');
+        if (!editor) return;
+        let target = null;
+        if (mode === 'edit') {
+          target = snapshotSelectedSnapshot();
+          if (!target) { toast('请先选择一个快照', 'error'); return; }
+        }
+        state.snapshotEditorMode = mode;
+        $('#snap-editor-title').textContent = mode === 'edit' ? '编辑快照' : '生成快照';
+        $('#snap-editor-name').value = target ? target.name : '';
+        $('#snap-editor-description').value = target ? (target.description || '') : '';
+        editor.hidden = false;
+        setTimeout(function () { $('#snap-editor-name').focus(); }, 0);
+      }
+      function afterSnapshotMutation() {
+        state.snapshotDirty = true;
+        state.loaded.vms = false;
+        state.snapshotSelectedRef = '__current__';
+        setTimeout(function () { loadSnapshotData(true); }, 0);
+      }
+
+      function showVmOpsPane(pane) {
+        var target = pane ? $('#' + pane) : null;
+        if (!target || !target.classList.contains('ops-pane')) target = $('#ops-power');
+        document.querySelectorAll('.ops-pane').forEach(function (section) { section.classList.toggle('active', section === target); });
+        var content = $('#vm-ops-content');
+        if (content) content.scrollTop = 0;
+      }
+      function openVmOps(pane) {
+        var overlay = $('#vm-ops-overlay');
+        if (!overlay) return;
+        overlay.hidden = false;
+        document.body.classList.add('vm-ops-open');
+        var selectedPane = pane || 'ops-power';
+        showVmOpsPane(selectedPane);
+        var titles = {
+          'ops-power': '电源管理',
+          'ops-power-confirm': '确认电源操作',
+          'ops-provision': '创建 / 克隆',
+          'ops-edit': '编辑配置',
+          'ops-unregister': '从清单移除',
+          'ops-delete': '彻底删除',
+          'ops-register': '注册虚拟机',
+          'ops-snapshots': '快照管理'
+        };
+        $('#vm-ops-title').textContent = titles[selectedPane] || '虚拟机操作';
+        var target = $('#vm-ops-target');
+        if (target) {
+          var hasVmContext = ['ops-power', 'ops-power-confirm', 'ops-edit', 'ops-unregister', 'ops-delete', 'ops-snapshots'].indexOf(selectedPane) >= 0;
+          var detailLabel = state.vmDetail && state.vmDetail.name === state.selectedVmName ? state.vmDetail.power_label : '';
+          if (!detailLabel) {
+            var current = state.vms.filter(function (vm) { return vm.name === state.selectedVmName; })[0];
+            detailLabel = current ? current.power_label : '';
+          }
+          var powerSuffix = detailLabel ? ' · ' + detailLabel : '';
+          target.textContent = hasVmContext && state.selectedVmName ? state.selectedVmName + powerSuffix : '';
+        }
+        document.querySelectorAll('#vm-ops-content .output').forEach(function (out) {
+          out.style.display = 'none';
+          out.textContent = '';
+        });
+        if (state.selectedVmName) {
+          ['power-vm', 'snapshot-vm', 'reconfig-vm', 'unregister-vm', 'delete-vm', 'clone-source'].forEach(function (id) {
+            var input = $('#' + id);
+            if (input) input.value = state.selectedVmName;
+          });
+        }
+        ensureVmNames();
+        ensureGuestOsOptions();
+        if (state.overviewText) populateProvisionHints(state.overviewText);
+        if (selectedPane === 'ops-edit') renderEditSettings();
+        hideSnapshotEditor();
+        if (selectedPane === 'ops-snapshots') {
+          state.snapshotData = null;
+          state.snapshotSelectedRef = '__current__';
+          setTimeout(function () { loadSnapshotData(true); }, 0);
+        }
+      }
+      function closeVmOps() {
+        var overlay = $('#vm-ops-overlay');
+        if (overlay) overlay.hidden = true;
+        document.body.classList.remove('vm-ops-open');
+        hideSnapshotEditor();
+        if (state.snapshotDirty) {
+          state.snapshotDirty = false;
+          afterVmMutation();
+        }
+      }
+      function activateTab(tab) {
+        if (tab !== 'overview' && tab !== 'vms') tab = 'overview';
+        document.querySelectorAll('.tab-btn').forEach(function (btn) { btn.classList.toggle('active', btn.dataset.tab === tab); });
+        document.querySelectorAll('.panel').forEach(function (panel) { panel.classList.toggle('active', panel.id === 'panel-' + tab); });
+        if (tab === 'overview' && !state.loaded.overview) loadOverview();
+        if (tab === 'vms') {
+          ensureVmNames();
+          if (state.overviewText) populateProvisionHints(state.overviewText);
+          if (!state.loaded.vms) loadVms();
+        }
+      }
+
+      document.querySelectorAll('.tab-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () { activateTab(btn.dataset.tab); });
+      });
+      $('#overview-refresh-btn').addEventListener('click', loadOverview);
+      $('#host-select').addEventListener('change', function () {
+        var nextHost = this.value;
+        if (nextHost) applyHost(nextHost, false);
+      });
+      $('#vm-refresh-btn').addEventListener('click', loadVms);
+      $('#vm-search').addEventListener('input', renderVmList);
+      $('#vm-list').addEventListener('click', function (e) {
+        var item = e.target.closest('[data-vm-name]');
+        if (item) selectVm(item.getAttribute('data-vm-name'), false);
+      });
+      $('#vm-ops-select').addEventListener('change', function () {
+        var pane = this.value;
+        if (!pane) return;
+        this.value = '';
+        openVmOps(pane);
+      });
+      $('#vm-ops-close').addEventListener('click', closeVmOps);
+      $('#vm-ops-overlay').addEventListener('click', function (e) { if (e.target === this) closeVmOps(); });
+      document.addEventListener('keydown', function (e) {
+        if (e.key !== 'Escape') return;
+        var hostAddOverlay = $('#host-add-overlay');
+        if (hostAddOverlay && !hostAddOverlay.hidden) { closeHostAdd(); return; }
+        var addOverlay = $('#edit-add-overlay');
+        if (addOverlay && !addOverlay.hidden) { closeEditAdd(); return; }
+        var snapshotEditor = $('#snap-editor');
+        if (snapshotEditor && !snapshotEditor.hidden) { hideSnapshotEditor(); return; }
+        var overlay = $('#vm-ops-overlay');
+        if (overlay && !overlay.hidden) closeVmOps();
+      });
+      $('#vm-detail-pane').addEventListener('click', function (e) {
+        var gotoBtn = e.target.closest('[data-vm-goto]');
+        if (gotoBtn) goVmRelatedTab(gotoBtn.getAttribute('data-vm-goto'));
+      });
+      $('#vm-detail-pane').addEventListener('change', function (e) {
+        var powerSelect = e.target;
+        if (!powerSelect || powerSelect.id !== 'vm-power-select') return;
+        var operation = powerSelect.value;
+        powerSelect.value = '';
+        if (!operation) return;
+        openVmPowerOperation(operation);
+      });
+      $('#power-confirm-submit').addEventListener('click', function () {
+        var pending = state.powerConfirm;
+        if (!pending) return;
+        runPlugin('vm_power', {
+          vm_name: pending.vm,
+          operation: pending.operation,
+          confirm: '是'
+        }, $('#power-confirm-output'), function () {
+          state.powerConfirm = null;
+          afterVmMutation();
+        });
+      });
+      $('#power-confirm-cancel').addEventListener('click', closeVmOps);
+      $('#power-form').addEventListener('submit', function (e) {
+        e.preventDefault();
+        runPlugin('vm_power', {
+          vm_name: ($('#power-vm').value || '').trim(),
+          operation: $('#power-operation').value,
+          confirm: $('#power-confirm').value
+        }, $('#power-output'), function () {
+          resetConfirm('power-confirm');
+          afterVmMutation();
+        });
+      });
+      $('#snap-refresh-btn').addEventListener('click', function () {
+        hideSnapshotEditor();
+        loadSnapshotData(true);
+      });
+      $('#snap-tree').addEventListener('click', function (e) {
+        var row = e.target.closest('[data-snap-ref]');
+        if (!row) return;
+        state.snapshotSelectedRef = row.getAttribute('data-snap-ref') || '__current__';
+        hideSnapshotEditor();
+        renderSnapshotManager();
+      });
+      $('#snap-create-btn').addEventListener('click', function () { openSnapshotEditor('create'); });
+      $('#snap-edit-btn').addEventListener('click', function () { openSnapshotEditor('edit'); });
+      $('#snap-restore-btn').addEventListener('click', function () {
+        var target = snapshotSelectedSnapshot();
+        if (!target || !state.selectedVmName) return;
+        if (!window.confirm('确定将虚拟机「' + state.selectedVmName + '」还原到快照「' + target.name + '」吗？\n\n当前状态和磁盘数据会回退到该快照。')) return;
+        runPlugin('snapshots', {
+          vm_name: state.selectedVmName,
+          operation: '恢复快照',
+          snapshot_ref: target.ref,
+          snapshot_name: target.name,
+          confirm: '是'
+        }, $('#snapshots-output'), afterSnapshotMutation);
+      });
+      $('#snap-delete-btn').addEventListener('click', function () {
+        var target = snapshotSelectedSnapshot();
+        if (!target || !state.selectedVmName) return;
+        if (!window.confirm('确定删除快照「' + target.name + '」吗？\n\n将删除所选快照并合并磁盘增量，子快照会保留。')) return;
+        runPlugin('snapshots', {
+          vm_name: state.selectedVmName,
+          operation: '删除快照',
+          snapshot_ref: target.ref,
+          snapshot_name: target.name,
+          confirm: '是'
+        }, $('#snapshots-output'), afterSnapshotMutation);
+      });
+      $('#snap-delete-all-btn').addEventListener('click', function () {
+        var data = state.snapshotData;
+        if (!data || !state.selectedVmName || !data.count) return;
+        if (!window.confirm('确定删除虚拟机「' + state.selectedVmName + '」的全部 ' + data.count + ' 个快照吗？\n\n所有快照会删除并合并磁盘增量，操作不可恢复。')) return;
+        runPlugin('snapshots', {
+          vm_name: state.selectedVmName,
+          operation: '全部删除',
+          confirm: '是'
+        }, $('#snapshots-output'), afterSnapshotMutation);
+      });
+      $('#snap-consolidate-btn').addEventListener('click', function () {
+        if (!state.selectedVmName) return;
+        if (!window.confirm('确定要整合虚拟机「' + state.selectedVmName + '」的快照磁盘吗？\n\n将合并可合并的快照增量文件，可能需要较长时间；建议在业务低峰执行。')) return;
+        runPlugin('snapshots', {
+          vm_name: state.selectedVmName,
+          operation: '整合快照',
+          confirm: '是'
+        }, $('#snapshots-output'), afterSnapshotMutation);
+      });
+      $('#snap-editor-cancel').addEventListener('click', hideSnapshotEditor);
+      $('#snap-editor-form').addEventListener('submit', function (e) {
+        e.preventDefault();
+        var name = ($('#snap-editor-name').value || '').trim();
+        var description = ($('#snap-editor-description').value || '').trim();
+        if (!name) { toast('请输入快照名称', 'error'); return; }
+        var params = { vm_name: state.selectedVmName, confirm: '是' };
+        if (state.snapshotEditorMode === 'create') {
+          params.operation = '创建快照';
+          params.snapshot_name = name;
+          params.snapshot_description = description;
+        } else if (state.snapshotEditorMode === 'edit') {
+          var target = snapshotSelectedSnapshot();
+          if (!target) { toast('请先选择要编辑的快照', 'error'); return; }
+          params.operation = '编辑快照';
+          params.snapshot_ref = target.ref;
+          params.snapshot_name = target.name;
+          params.new_snapshot_name = name;
+          params.snapshot_description = description;
+        } else {
+          return;
+        }
+        runPlugin('snapshots', params, $('#snapshots-output'), function () {
+          hideSnapshotEditor();
+          afterSnapshotMutation();
+        });
+      });
+      $('#create-form').addEventListener('submit', function (e) {
+        e.preventDefault();
+        runPlugin('create_vm', {
+          vm_name: ($('#create-name').value || '').trim(),
+          guest_id: $('#create-guest').value,
+          cpu: ($('#create-cpu').value || '').trim(),
+          memory_mb: ($('#create-memory').value || '').trim(),
+          disk_gb: ($('#create-disk').value || '').trim(),
+          datastore: ($('#create-datastore').value || '').trim(),
+          network: ($('#create-network').value || '').trim(),
+          thin_provision: $('#create-thin').value,
+          firmware: $('#create-firmware').value,
+          power_on: $('#create-power').value,
+          confirm: $('#create-confirm').value
+        }, $('#create-output'), function () {
+          resetConfirm('create-confirm');
+          afterVmMutation();
+        });
+      });
+      $('#clone-form').addEventListener('submit', function (e) {
+        e.preventDefault();
+        runPlugin('clone_vm', {
+          source_vm: ($('#clone-source').value || '').trim(),
+          new_vm_name: ($('#clone-new-name').value || '').trim(),
+          datastore: ($('#clone-datastore').value || '').trim(),
+          power_on: $('#clone-power').value,
+          confirm: $('#clone-confirm').value
+        }, $('#clone-output'), function () {
+          resetConfirm('clone-confirm');
+          afterVmMutation();
+        });
+      });
+      $('#reconfigure-form').addEventListener('submit', function (e) {
+        e.preventDefault();
+        var d = state.vmDetail;
+        if (!d) return;
+        var cpu = parseInt($('#reconfig-cpu').value || '', 10);
+        if (!isFinite(cpu) || cpu < 1 || cpu > 1024) {
+          toast('vCPU 数量必须在 1-1024 之间', 'error');
+          return;
+        }
+        var memValue = parseFloat($('#reconfig-memory').value || '');
+        var memUnit = $('#reconfig-memory-unit').value;
+        if (!isFinite(memValue) || memValue <= 0) {
+          toast('请填写有效的内存大小', 'error');
+          return;
+        }
+        var memMb = Math.round(memUnit === 'GB' ? memValue * 1024 : memValue);
+        if (memMb < 64 || memMb > 16 * 1024 * 1024) {
+          toast('内存必须在 64 MB 到 16 TB 之间', 'error');
+          return;
+        }
+        var changes = collectHardwareChanges();
+        if (changes === null) return;
+        if (state.editAdditionsVm === state.selectedVmName) changes = changes.concat(state.editAdditions || []);
+        var newName = ($('#reconfig-new-name').value || '').trim();
+        var notes = ($('#reconfig-notes').value || '').trim();
+        var cpuChanged = cpu !== (parseInt(d.cpu, 10) || 0);
+        var memChanged = memMb !== (parseInt(d.memory_mb, 10) || 0);
+        if (!cpuChanged && !memChanged && !changes.length && !newName && !notes) {
+          toast('没有需要保存的修改', 'info');
+          return;
+        }
+        runPlugin('reconfigure_vm', {
+          vm_name: ($('#reconfig-vm').value || d.name || '').trim(),
+          new_name: newName,
+          cpu: cpuChanged ? String(cpu) : '',
+          memory_mb: memChanged ? String(memMb) : '',
+          notes: notes,
+          hardware_json: changes.length ? JSON.stringify(changes) : '',
+          confirm: '是'
+        }, $('#reconfigure-output'), function () {
+          resetConfirm('reconfig-confirm');
+          state.editAdditions = [];
+          state.editAdditionsVm = '';
+          afterVmMutation();
+        }, function () {
+          // 保存失败后不保留待保存的新增设备，避免失败项继续显示或被下一次保存重复提交。
+          state.editAdditions = [];
+          state.editAdditionsVm = '';
+          if (state.vmDetail && state.vmDetail.name === state.selectedVmName) renderEditSettings();
+        });
+      });
+      $('#reconfig-cancel').addEventListener('click', closeVmOps);
+      var editAddKind = '';
+      var editIsoKey = '';
+      function openEditIso(key) {
+        var row = findEditRow(key);
+        if (!row) return;
+        editAddKind = 'iso';
+        editIsoKey = String(key);
+        var current = row.getAttribute('data-iso') || '';
+        $('#edit-add-title').textContent = '选择 ISO 文件';
+        var target = $('#edit-add-target');
+        if (target) target.textContent = state.selectedVmName || '';
+        $('#edit-add-body').innerHTML = '<div class="field"><label for="edit-add-iso-path">ISO 文件路径</label>' +
+          '<input id="edit-add-iso-path" placeholder="例如 [datastore1] iso/windows.iso" value="' + escHtml(current) + '"></div>' +
+          '<div class="muted" style="font-size:12px;line-height:1.6">格式：[数据存储] 路径/文件名.iso</div>';
+        $('#edit-add-overlay').hidden = false;
+        var input = $('#edit-add-iso-path');
+        if (input) input.focus();
+      }
+      function openEditAdd(kind) {
+        var d = state.vmDetail;
+        if (!d) return;
+        editAddKind = kind;
+        var body = $('#edit-add-body');
+        var title = $('#edit-add-title');
+        var target = $('#edit-add-target');
+        if (target) target.textContent = state.selectedVmName || '';
+        if (kind === 'disk') {
+          title.textContent = '添加硬盘';
+          var stores = d.datastores || [];
+          body.innerHTML = '<div class="field"><label for="edit-add-disk-size">新硬盘容量（GB）</label>' +
+            '<input id="edit-add-disk-size" type="number" min="1" max="65536" value="20"></div>' +
+            '<div class="field"><label for="edit-add-disk-datastore">数据存储</label><select id="edit-add-disk-datastore">' +
+            (stores.length ? stores.map(function (name) { return '<option value="' + escHtml(name) + '">' + escHtml(name) + '</option>'; }).join('') : '<option value="">（无可用数据存储）</option>') +
+            '</select></div><div class="field"><label for="edit-add-disk-thin">磁盘置备</label>' +
+            '<select id="edit-add-disk-thin"><option value="true">精简置备</option><option value="false">厚置备</option></select></div>';
+        } else if (kind === 'nic') {
+          title.textContent = '添加网络适配器';
+          var nets = (d.networks && d.networks.length) ? d.networks : (d.nics && d.nics.length ? [d.nics[0].network] : []);
+          body.innerHTML = '<div class="field"><label for="edit-add-nic-network">网络</label><select id="edit-add-nic-network">' +
+            nets.map(function (name) { return '<option value="' + escHtml(name) + '">' + escHtml(name) + '</option>'; }).join('') +
+            '</select></div><div class="field"><label for="edit-add-nic-type">适配器类型</label>' +
+            '<select id="edit-add-nic-type"><option value="VirtualVmxnet3">VMXNET3</option><option value="VirtualE1000e">E1000e</option><option value="VirtualE1000">E1000</option></select></div>' +
+            '<label class="vm-edit-check"><input id="edit-add-nic-connected" type="checkbox" checked>连接</label>';
+        } else {
+          title.textContent = '添加其他设备';
+          body.innerHTML = '<div class="field"><label for="edit-add-other-type">设备类型</label><select id="edit-add-other-type">' +
+            '<option value="cdrom">CD/DVD 驱动器</option><option value="usb">USB 控制器</option><option value="scsi">SCSI 控制器</option><option value="sata">SATA 控制器</option></select></div>' +
+            '<div id="edit-add-cdrom-fields"><div class="field"><label for="edit-add-cdrom-iso">ISO 路径</label>' +
+            '<input id="edit-add-cdrom-iso" placeholder="例如 [datastore1] iso/windows.iso"></div>' +
+            '<label class="vm-edit-check"><input id="edit-add-cdrom-connected" type="checkbox" checked>连接</label></div>';
+          var sel = $('#edit-add-other-type');
+          sel.addEventListener('change', function () {
+            var box = $('#edit-add-cdrom-fields');
+            if (box) box.style.display = sel.value === 'cdrom' ? '' : 'none';
+          });
+        }
+        $('#edit-add-overlay').hidden = false;
+        var first = body.querySelector('input, select');
+        if (first) first.focus();
+      }
+      function closeEditAdd() {
+        var overlay = $('#edit-add-overlay');
+        if (overlay) overlay.hidden = true;
+        editAddKind = '';
+        editIsoKey = '';
+      }
+      function pushEditAddition(change, label) {
+        if (state.editAdditionsVm !== state.selectedVmName) state.editAdditions = [];
+        state.editAdditionsVm = state.selectedVmName;
+        state.editAdditions.push(change);
+        closeEditAdd();
+        renderEditSettings();
+        toast(label + '已加入，点击「保存修改」后生效', 'info');
+      }
+      function confirmEditAdd() {
+        var d = state.vmDetail;
+        if (!d) return;
+        if (editAddKind === 'iso') {
+          var isoPath = ($('#edit-add-iso-path').value || '').trim();
+          if (!(isoPath.charAt(0) === '[' && isoPath.indexOf(']') > 1) || !/\.iso$/i.test(isoPath)) {
+            toast('ISO 路径格式应类似 [datastore1] iso/windows.iso', 'error');
+            return;
+          }
+          var isoRow = findEditRow(editIsoKey);
+          if (isoRow) {
+            isoRow.setAttribute('data-iso', isoPath);
+            var modeSel = isoRow.querySelector('.vm-edit-cdrom-mode');
+            if (modeSel) modeSel.value = 'iso';
+            var nameEl = isoRow.querySelector('.vm-edit-iso-name');
+            if (nameEl) { nameEl.textContent = isoShortName(isoPath); nameEl.title = isoPath; nameEl.style.display = ''; }
+            var chooseBtn = isoRow.querySelector('[data-choose-iso]');
+            if (chooseBtn) chooseBtn.style.display = '';
+            var box = isoRow.querySelector('.vm-edit-connect');
+            if (box) box.checked = true;
+          }
+          closeEditAdd();
+          return;
+        }
+        if (editAddKind === 'disk') {
+          var gb = parseFloat($('#edit-add-disk-size').value || '');
+          if (!isFinite(gb) || gb < 1 || gb > 65536) { toast('硬盘容量必须在 1-65536 GB 之间', 'error'); return; }
+          var ds = $('#edit-add-disk-datastore').value || '';
+          if (!ds) { toast('请选择数据存储', 'error'); return; }
+          var thin = $('#edit-add-disk-thin').value !== 'false';
+          pushEditAddition({ op: 'add_disk', capacity_gb: gb, datastore: ds, thin: thin }, '新硬盘（' + gb + ' GB / ' + ds + '）');
+        } else if (editAddKind === 'nic') {
+          var net = $('#edit-add-nic-network').value || '';
+          if (!net) { toast('请选择网络', 'error'); return; }
+          var nicType = $('#edit-add-nic-type').value || 'VirtualVmxnet3';
+          var nicConnected = $('#edit-add-nic-connected').checked;
+          pushEditAddition({ op: 'add_nic', network: net, type: nicType, connected: nicConnected }, '网络适配器（' + net + '）');
+        } else {
+          var kind = $('#edit-add-other-type').value;
+          if (kind === 'cdrom') {
+            var iso = ($('#edit-add-cdrom-iso').value || '').trim();
+            if (!iso) { toast('请输入 ISO 路径，例如 [datastore1] iso/windows.iso', 'error'); return; }
+            pushEditAddition({ op: 'add_cdrom', iso: iso, connected: $('#edit-add-cdrom-connected').checked }, 'CD/DVD 驱动器');
+          } else {
+            pushEditAddition({ op: 'add_controller', type: kind }, String(kind).toUpperCase() + ' 控制器');
+          }
+        }
+      }
+      document.querySelectorAll('[data-edit-add]').forEach(function (btn) {
+        btn.addEventListener('click', function () { openEditAdd(btn.getAttribute('data-edit-add')); });
+      });
+      $('#edit-add-close').addEventListener('click', closeEditAdd);
+      $('#edit-add-cancel').addEventListener('click', closeEditAdd);
+      $('#edit-add-confirm').addEventListener('click', confirmEditAdd);
+      $('#edit-add-overlay').addEventListener('click', function (e) { if (e.target === this) closeEditAdd(); });
+      $('#host-add-btn').addEventListener('click', openHostAdd);
+      $('#host-add-close').addEventListener('click', closeHostAdd);
+      $('#host-add-cancel').addEventListener('click', closeHostAdd);
+      $('#host-add-overlay').addEventListener('click', function (e) { if (e.target === this) closeHostAdd(); });
+      $('#host-add-form').addEventListener('submit', submitHostAdd);
+      var hwList = $('#edit-hardware-list');
+      if (hwList) {
+        hwList.addEventListener('click', function (e) {
+          var isoBtn = e.target.closest('[data-choose-iso]');
+          if (isoBtn) { openEditIso(isoBtn.getAttribute('data-choose-iso')); return; }
+          var removeBtn = e.target.closest('[data-edit-remove]');
+          if (!removeBtn) return;
+          var row = removeBtn.closest('.vm-edit-row');
+          if (!row) return;
+          var willRemove = row.getAttribute('data-removed') !== '1';
+          row.setAttribute('data-removed', willRemove ? '1' : '0');
+          row.classList.toggle('pending-remove', willRemove);
+          var origTitle = removeBtn.getAttribute('data-remove-title') || '移除';
+          removeBtn.title = willRemove ? '撤销移除' : origTitle;
+        });
+        hwList.addEventListener('change', function (e) {
+          var target = e.target;
+          if (!target || !target.classList) return;
+          var row = target.closest('.vm-edit-row');
+          if (!row) return;
+          if (target.classList.contains('vm-edit-video-mode')) {
+            var customBox = row.querySelector('.vm-edit-video-custom');
+            if (customBox) customBox.style.display = target.value === 'custom' ? '' : 'none';
+          } else if (target.classList.contains('vm-edit-cdrom-mode')) {
+            var showIso = target.value === 'iso';
+            var nameEl = row.querySelector('.vm-edit-iso-name');
+            if (nameEl) nameEl.style.display = showIso ? '' : 'none';
+            var isoBtn = row.querySelector('[data-choose-iso]');
+            if (isoBtn) isoBtn.style.display = showIso ? '' : 'none';
+            if (showIso && !row.getAttribute('data-iso')) openEditIso(row.getAttribute('data-device-key'));
+          }
+        });
+      }
+      $('#register-form').addEventListener('submit', function (e) {
+        e.preventDefault();
+        runPlugin('register_vm', {
+          vmx_path: ($('#register-path').value || '').trim(),
+          name: ($('#register-name').value || '').trim(),
+          confirm: $('#register-confirm').value
+        }, $('#register-output'), function () {
+          resetConfirm('register-confirm');
+          afterVmMutation();
+        });
+      });
+      $('#unregister-form').addEventListener('submit', function (e) {
+        e.preventDefault();
+        runPlugin('unregister_vm', {
+          vm_name: ($('#unregister-vm').value || '').trim(),
+          confirm: $('#unregister-confirm').value
+        }, $('#unregister-output'), function () {
+          resetConfirm('unregister-confirm');
+          afterVmMutation();
+        });
+      });
+      $('#delete-form').addEventListener('submit', function (e) {
+        e.preventDefault();
+        runPlugin('delete_vm', {
+          vm_name: ($('#delete-vm').value || '').trim(),
+          confirm: $('#delete-confirm').value
+        }, $('#delete-output'), function () {
+          resetConfirm('delete-confirm');
+          afterVmMutation();
+        });
+      });
+
+      // 页面加载后先读取已配置主机清单，再加载当前主机的概览
+      initHosts();
+    })();
+  </script>
+</body>
+</html>

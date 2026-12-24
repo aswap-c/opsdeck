@@ -17,6 +17,7 @@ type pluginView struct {
 	model.Plugin
 	TypeLabel string                 `json:"type_label"`
 	Actions   []service.PluginAction `json:"actions"`
+	UI        *service.PluginUI      `json:"ui,omitempty"`
 }
 
 func makePluginView(p *model.Plugin) pluginView {
@@ -26,8 +27,33 @@ func makePluginView(p *model.Plugin) pluginView {
 	}
 	if m, err := service.ParsePluginManifest(p.ManifestJSON); err == nil {
 		v.Actions = m.Actions
+		v.UI = m.UI
 	}
 	return v
+}
+
+// getPluginUI 返回插件自带管理页面的单文件 HTML，由前端沙箱 iframe/srcdoc 托管。
+func (h *handler) getPluginUI(c *gin.Context) {
+	id, err := parseUintParam(c, "id")
+	if err != nil {
+		fail(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	var p model.Plugin
+	if err := h.db.First(&p, id).Error; err != nil {
+		fail(c, http.StatusNotFound, "插件不存在")
+		return
+	}
+	if ctxRole(c) != model.RoleAdmin && !p.Enabled {
+		fail(c, http.StatusNotFound, "插件不存在或已停用")
+		return
+	}
+	html, err := h.plugin.ReadUIHTML(&p)
+	if err != nil {
+		fail(c, http.StatusNotFound, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"html": html})
 }
 
 type pluginRunDetail struct {

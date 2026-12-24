@@ -1,0 +1,807 @@
+{
+  "id": "esxi-manager",
+  "name": "ESXi 管理",
+  "version": "1.12.0",
+  "description": "支持多台 ESXi 主机配置、页面切换与页面添加主机（密码以插件公钥 RSA-OAEP 加密后传输，不明文进入参数或运行记录）。通过 HTTPS vSphere SOAP API 接入并管理 VMware ESXi：管理页仅保留主机概览和虚拟机两个标签。主机概览使用结构化仪表盘展示状态、硬件、CPU/内存/存储进度条、虚拟机/存储/网络清单与许可证（受限许可高亮），原始输出可折叠。虚拟机页采用 Host Client 风格主从布局，操作区为电源下拉 / 编辑 / 快照 / 删除；电源下拉选中操作后仅弹确认框；编辑按 Host Client 编辑设置样式展示 CPU、内存、硬盘、控制器、网卡、CD/DVD、显卡，支持改 vCPU/内存/硬盘容量/控制器类型/网卡/CD-DVD/显卡，添加或移除设备；开机时硬件修改提交 ESXi 按热插拔处理（vCPU/内存仍需关机）；创建、克隆、注册、注销收进「更多操作」。 快照管理采用 ESXi 风格工具栏与树形快照列表，支持生成、还原、编辑、删除单个、全部删除与整合快照。",
+  "author": "OpsDeck",
+  "icon": "server",
+  "type": "local",
+  "ui": {
+    "entry": "ui/index.html",
+    "title": "ESXi 管理",
+    "icon": "server"
+  },
+  "actions": [
+    {
+      "id": "host_list",
+      "name": "已配置主机列表",
+      "description": "列出插件配置的多台 ESXi 主机标识、显示名称、地址、用户名与默认主机标记（不返回密码）",
+      "entry": "bin/esxi_manager.py",
+      "args": [
+        "host_list"
+      ],
+      "timeout_seconds": 15,
+      "fields": []
+    },
+    {
+      "id": "host_add",
+      "name": "添加 ESXi 主机",
+      "description": "向本地受保护配置添加一台 ESXi 主机；密码必须先用插件公钥以 RSA-OAEP-SHA256 加密后通过 password_ciphertext 提交，明文不会进入动作参数或运行记录；不会立即连接或修改该主机",
+      "entry": "bin/esxi_manager.py",
+      "args": [
+        "host_add"
+      ],
+      "timeout_seconds": 30,
+      "fields": [
+        {
+          "key": "host_id",
+          "label": "主机标识",
+          "type": "text",
+          "default": "",
+          "required": true,
+          "placeholder": "例如 esxi-2（仅字母、数字、_ . -，最长 32 字符）"
+        },
+        {
+          "key": "name",
+          "label": "显示名称",
+          "type": "text",
+          "default": "",
+          "placeholder": "可选；例如 机房B-ESXi-2"
+        },
+        {
+          "key": "host",
+          "label": "ESXi 地址",
+          "type": "text",
+          "default": "",
+          "required": true,
+          "placeholder": "纯主机名或 IP，例如 192.0.2.11"
+        },
+        {
+          "key": "port",
+          "label": "HTTPS 端口",
+          "type": "text",
+          "default": "443",
+          "placeholder": "默认 443"
+        },
+        {
+          "key": "api_path",
+          "label": "API 路径",
+          "type": "text",
+          "default": "/sdk",
+          "placeholder": "默认 /sdk"
+        },
+        {
+          "key": "username",
+          "label": "ESXi 用户名",
+          "type": "text",
+          "default": "root",
+          "required": true,
+          "placeholder": "例如 root"
+        },
+        {
+          "key": "password_ciphertext",
+          "label": "加密后的密码（Base64）",
+          "type": "text",
+          "default": "",
+          "required": true,
+          "placeholder": "由插件页面的「添加主机」对话框加密生成，请勿填写明文"
+        },
+        {
+          "key": "insecure_tls",
+          "label": "接受自签名证书",
+          "type": "select",
+          "options": [
+            "true",
+            "false"
+          ],
+          "default": "true",
+          "placeholder": "true：关闭 TLS 校验（默认）；false：启用系统 CA 校验"
+        },
+        {
+          "key": "target_host",
+          "label": "目标 ESXi 主机",
+          "type": "text",
+          "default": "",
+          "placeholder": "可选：保留字段；添加动作不接受目标主机切换，由 host_id 指定新增项"
+        }
+      ]
+    },
+    {
+      "id": "overview",
+      "name": "主机概览",
+      "description": "查看 ESXi 版本、CPU、内存、运行时长、虚拟机数量、存储和网络概况",
+      "entry": "bin/esxi_manager.py",
+      "args": [
+        "overview"
+      ],
+      "timeout_seconds": 30,
+      "fields": [
+        {
+          "key": "target_host",
+          "label": "目标 ESXi 主机",
+          "type": "text",
+          "default": "",
+          "placeholder": "可选：已配置的主机标识（如 esxi-1）；留空使用默认主机"
+        }
+      ]
+    },
+    {
+      "id": "list_vms",
+      "name": "虚拟机列表",
+      "description": "查看 ESXi 上的虚拟机名称、电源状态、vCPU、内存、客户机系统、IP 和 VMware Tools 状态，可按关键字和电源状态筛选",
+      "entry": "bin/esxi_manager.py",
+      "args": [
+        "list_vms"
+      ],
+      "timeout_seconds": 45,
+      "fields": [
+        {
+          "key": "keyword",
+          "label": "筛选关键字",
+          "type": "text",
+          "default": "",
+          "placeholder": "按名称、IP、客户机系统、客户机主机名过滤（留空显示全部）"
+        },
+        {
+          "key": "power_state",
+          "label": "电源状态",
+          "type": "select",
+          "options": [
+            "全部",
+            "开机",
+            "关机",
+            "挂起"
+          ],
+          "default": "全部",
+          "required": true
+        },
+        {
+          "key": "target_host",
+          "label": "目标 ESXi 主机",
+          "type": "text",
+          "default": "",
+          "placeholder": "可选：已配置的主机标识（如 esxi-1）；留空使用默认主机"
+        }
+      ]
+    },
+    {
+      "id": "vm_power",
+      "name": "虚拟机电源管理",
+      "description": "查看虚拟机状态，或对指定虚拟机执行开机、正常关机、强制断电、正常重启、强制重启、挂起。变更操作必须在确认项中选择「是」",
+      "entry": "bin/esxi_manager.py",
+      "args": [
+        "vm_power"
+      ],
+      "timeout_seconds": 180,
+      "fields": [
+        {
+          "key": "vm_name",
+          "label": "虚拟机名称",
+          "type": "text",
+          "default": "",
+          "required": true,
+          "placeholder": "填写虚拟机的显示名称，例如 my-vm"
+        },
+        {
+          "key": "operation",
+          "label": "操作",
+          "type": "select",
+          "options": [
+            "查看状态",
+            "开机",
+            "关机",
+            "强制断电",
+            "重启",
+            "强制重启",
+            "挂起"
+          ],
+          "default": "查看状态",
+          "required": true
+        },
+        {
+          "key": "confirm",
+          "label": "确认执行",
+          "type": "select",
+          "options": [
+            "否",
+            "是"
+          ],
+          "default": "否",
+          "required": true,
+          "placeholder": "变更虚拟机电源状态前请选择「是」"
+        },
+        {
+          "key": "target_host",
+          "label": "目标 ESXi 主机",
+          "type": "text",
+          "default": "",
+          "placeholder": "可选：已配置的主机标识（如 esxi-1）；留空使用默认主机"
+        }
+      ]
+    },
+    {
+      "id": "snapshot_data",
+      "name": "快照树数据（JSON）",
+      "description": "供快照管理界面渲染快照树使用的结构化只读数据",
+      "entry": "bin/esxi_manager.py",
+      "args": [
+        "snapshot_data"
+      ],
+      "timeout_seconds": 30,
+      "fields": [
+        {
+          "key": "vm_name",
+          "label": "虚拟机名称",
+          "type": "text",
+          "default": "",
+          "required": true,
+          "placeholder": "虚拟机显示名称"
+        },
+        {
+          "key": "target_host",
+          "label": "目标 ESXi 主机",
+          "type": "text",
+          "default": "",
+          "placeholder": "可选：已配置的主机标识（如 esxi-1）；留空使用默认主机"
+        }
+      ]
+    },
+    {
+      "id": "snapshots",
+      "name": "快照管理",
+      "description": "查看 ESXi 风格快照树，创建、恢复、编辑、删除单个快照、全部删除或整合快照磁盘（ConsolidateVMDisks_Task）；变更操作需要确认",
+      "entry": "bin/esxi_manager.py",
+      "args": [
+        "snapshots"
+      ],
+      "timeout_seconds": 240,
+      "fields": [
+        {
+          "key": "vm_name",
+          "label": "虚拟机名称",
+          "type": "text",
+          "default": "",
+          "required": true,
+          "placeholder": "填写虚拟机的显示名称"
+        },
+        {
+          "key": "operation",
+          "label": "操作",
+          "type": "select",
+          "options": [
+            "查看快照",
+            "创建快照",
+            "恢复快照",
+            "编辑快照",
+            "删除快照",
+            "全部删除",
+            "整合快照"
+          ],
+          "default": "查看快照",
+          "required": true
+        },
+        {
+          "key": "snapshot_ref",
+          "label": "快照引用",
+          "type": "text",
+          "default": "",
+          "placeholder": "可选：快照树中的引用；快照管理界面会自动传入，普通 API 调用可留空并按名称定位"
+        },
+        {
+          "key": "new_snapshot_name",
+          "label": "新快照名称",
+          "type": "text",
+          "default": "",
+          "placeholder": "仅编辑快照时使用；留空保持原名称"
+        },
+        {
+          "key": "snapshot_name",
+          "label": "快照名称",
+          "type": "text",
+          "default": "",
+          "placeholder": "创建时为快照名称；恢复 / 删除 / 编辑时未提供快照引用则按此名称定位"
+        },
+        {
+          "key": "snapshot_description",
+          "label": "快照描述",
+          "type": "text",
+          "default": "",
+          "placeholder": "创建 / 编辑快照时的描述；编辑时留空会清空描述"
+        },
+        {
+          "key": "confirm",
+          "label": "确认执行",
+          "type": "select",
+          "options": [
+            "否",
+            "是"
+          ],
+          "default": "否",
+          "required": true,
+          "placeholder": "创建、恢复、删除、编辑或整合快照前请选择「是」"
+        },
+        {
+          "key": "target_host",
+          "label": "目标 ESXi 主机",
+          "type": "text",
+          "default": "",
+          "placeholder": "可选：已配置的主机标识（如 esxi-1）；留空使用默认主机"
+        }
+      ]
+    },
+    {
+      "id": "guest_os_list",
+      "name": "客户机系统选项",
+      "description": "查询当前 ESXi 支持创建的客户机操作系统 guestId 列表",
+      "entry": "bin/esxi_manager.py",
+      "args": [
+        "guest_os_list"
+      ],
+      "timeout_seconds": 30,
+      "fields": [
+        {
+          "key": "keyword",
+          "label": "筛选关键字",
+          "type": "text",
+          "default": "",
+          "placeholder": "按 guestId 或系统名称过滤（留空显示全部）"
+        },
+        {
+          "key": "target_host",
+          "label": "目标 ESXi 主机",
+          "type": "text",
+          "default": "",
+          "placeholder": "可选：已配置的主机标识（如 esxi-1）；留空使用默认主机"
+        }
+      ]
+    },
+    {
+      "id": "vm_inventory",
+      "name": "虚拟机清单（JSON）",
+      "description": "供管理页面左侧虚拟机列表使用的结构化只读清单",
+      "entry": "bin/esxi_manager.py",
+      "args": [
+        "vm_inventory"
+      ],
+      "timeout_seconds": 30,
+      "fields": [
+        {
+          "key": "target_host",
+          "label": "目标 ESXi 主机",
+          "type": "text",
+          "default": "",
+          "placeholder": "可选：已配置的主机标识（如 esxi-1）；留空使用默认主机"
+        }
+      ]
+    },
+    {
+      "id": "vm_detail",
+      "name": "虚拟机详情（JSON）",
+      "description": "供管理页面右侧状态 / 硬件 / 网络 / 快照详情使用的结构化只读详情",
+      "entry": "bin/esxi_manager.py",
+      "args": [
+        "vm_detail"
+      ],
+      "timeout_seconds": 30,
+      "fields": [
+        {
+          "key": "vm_name",
+          "label": "虚拟机名称",
+          "type": "text",
+          "default": "",
+          "required": true,
+          "placeholder": "虚拟机显示名称"
+        },
+        {
+          "key": "target_host",
+          "label": "目标 ESXi 主机",
+          "type": "text",
+          "default": "",
+          "placeholder": "可选：已配置的主机标识（如 esxi-1）；留空使用默认主机"
+        }
+      ]
+    },
+    {
+      "id": "create_vm",
+      "name": "创建虚拟机",
+      "description": "在 ESXi 上创建新的空白虚拟机，可配置客户机系统、vCPU、内存、磁盘、精简置备、固件、网络和创建后开机",
+      "entry": "bin/esxi_manager.py",
+      "args": [
+        "create_vm"
+      ],
+      "timeout_seconds": 240,
+      "fields": [
+        {
+          "key": "vm_name",
+          "label": "虚拟机名称",
+          "type": "text",
+          "default": "",
+          "required": true,
+          "placeholder": "新虚拟机名称，例如 ubuntu-test"
+        },
+        {
+          "key": "guest_id",
+          "label": "客户机系统 guestId",
+          "type": "text",
+          "default": "otherGuest64",
+          "required": true,
+          "placeholder": "例如 ubuntu64Guest、centos8_64Guest、windows2019srv_64Guest；页面创建页会自动加载可选列表"
+        },
+        {
+          "key": "cpu",
+          "label": "vCPU 数量",
+          "type": "text",
+          "default": "2",
+          "required": true,
+          "placeholder": "例如 2"
+        },
+        {
+          "key": "memory_mb",
+          "label": "内存 (MB)",
+          "type": "text",
+          "default": "2048",
+          "required": true,
+          "placeholder": "例如 2048"
+        },
+        {
+          "key": "disk_gb",
+          "label": "磁盘大小 (GB)",
+          "type": "text",
+          "default": "20",
+          "required": true,
+          "placeholder": "例如 20"
+        },
+        {
+          "key": "datastore",
+          "label": "数据存储",
+          "type": "text",
+          "default": "",
+          "required": true,
+          "placeholder": "例如 datastore1；页面创建页带自动补全"
+        },
+        {
+          "key": "network",
+          "label": "网络",
+          "type": "text",
+          "default": "",
+          "placeholder": "可选，例如 VM Network；留空不添加网卡"
+        },
+        {
+          "key": "thin_provision",
+          "label": "磁盘置备",
+          "type": "select",
+          "options": [
+            "是",
+            "否"
+          ],
+          "default": "是",
+          "required": true
+        },
+        {
+          "key": "firmware",
+          "label": "固件类型",
+          "type": "select",
+          "options": [
+            "推荐",
+            "bios",
+            "efi"
+          ],
+          "default": "推荐",
+          "required": true
+        },
+        {
+          "key": "power_on",
+          "label": "创建后开机",
+          "type": "select",
+          "options": [
+            "否",
+            "是"
+          ],
+          "default": "否",
+          "required": true
+        },
+        {
+          "key": "confirm",
+          "label": "确认执行",
+          "type": "select",
+          "options": [
+            "否",
+            "是"
+          ],
+          "default": "否",
+          "required": true,
+          "placeholder": "创建虚拟机前请选择「是」"
+        },
+        {
+          "key": "target_host",
+          "label": "目标 ESXi 主机",
+          "type": "text",
+          "default": "",
+          "placeholder": "可选：已配置的主机标识（如 esxi-1）；留空使用默认主机"
+        }
+      ]
+    },
+    {
+      "id": "clone_vm",
+      "name": "克隆虚拟机",
+      "description": "从已关机的虚拟机克隆新虚拟机，可指定目标数据存储和克隆后是否开机",
+      "entry": "bin/esxi_manager.py",
+      "args": [
+        "clone_vm"
+      ],
+      "timeout_seconds": 240,
+      "fields": [
+        {
+          "key": "source_vm",
+          "label": "源虚拟机名称",
+          "type": "text",
+          "default": "",
+          "required": true,
+          "placeholder": "必须为关机状态，例如 my-vm"
+        },
+        {
+          "key": "new_vm_name",
+          "label": "新虚拟机名称",
+          "type": "text",
+          "default": "",
+          "required": true,
+          "placeholder": "克隆后的虚拟机名称，不能与现有虚拟机重名"
+        },
+        {
+          "key": "datastore",
+          "label": "目标数据存储",
+          "type": "text",
+          "default": "",
+          "placeholder": "可选；留空与源虚拟机相同"
+        },
+        {
+          "key": "power_on",
+          "label": "克隆后开机",
+          "type": "select",
+          "options": [
+            "否",
+            "是"
+          ],
+          "default": "否",
+          "required": true
+        },
+        {
+          "key": "confirm",
+          "label": "确认执行",
+          "type": "select",
+          "options": [
+            "否",
+            "是"
+          ],
+          "default": "否",
+          "required": true,
+          "placeholder": "克隆虚拟机前请选择「是」"
+        },
+        {
+          "key": "target_host",
+          "label": "目标 ESXi 主机",
+          "type": "text",
+          "default": "",
+          "placeholder": "可选：已配置的主机标识（如 esxi-1）；留空使用默认主机"
+        }
+      ]
+    },
+    {
+      "id": "reconfigure_vm",
+      "name": "修改虚拟机配置",
+      "description": "修改虚拟机配置：显示名称 / 备注与虚拟硬件（硬盘容量、控制器类型、网络适配器、CD/DVD、显卡、增删设备）会直接提交给 ESXi（开机状态是否生效取决于 ESXi 与客户机热插拔能力）；vCPU / 内存修改仍需虚拟机处于关机状态；留空的项保持不变",
+      "entry": "bin/esxi_manager.py",
+      "args": [
+        "reconfigure_vm"
+      ],
+      "timeout_seconds": 180,
+      "fields": [
+        {
+          "key": "vm_name",
+          "label": "虚拟机名称",
+          "type": "text",
+          "default": "",
+          "required": true,
+          "placeholder": "要修改的虚拟机名称，例如 my-vm"
+        },
+        {
+          "key": "new_name",
+          "label": "新名称",
+          "type": "text",
+          "default": "",
+          "placeholder": "可选；留空保持原名称"
+        },
+        {
+          "key": "cpu",
+          "label": "vCPU 数量",
+          "type": "text",
+          "default": "",
+          "placeholder": "可选；留空保持不变，例如 4"
+        },
+        {
+          "key": "memory_mb",
+          "label": "内存 (MB)",
+          "type": "text",
+          "default": "",
+          "placeholder": "可选；留空保持不变，例如 8192"
+        },
+        {
+          "key": "notes",
+          "label": "备注",
+          "type": "text",
+          "default": "",
+          "placeholder": "可选；填写后更新虚拟机备注"
+        },
+        {
+          "key": "hardware_json",
+          "label": "硬件变更（JSON）",
+          "type": "text",
+          "default": "",
+          "placeholder": "可选：编辑设置界面使用的硬盘容量 / 网卡连接状态等硬件变更"
+        },
+        {
+          "key": "confirm",
+          "label": "确认执行",
+          "type": "select",
+          "options": [
+            "否",
+            "是"
+          ],
+          "default": "否",
+          "required": true,
+          "placeholder": "修改虚拟机配置前请选择「是」"
+        },
+        {
+          "key": "target_host",
+          "label": "目标 ESXi 主机",
+          "type": "text",
+          "default": "",
+          "placeholder": "可选：已配置的主机标识（如 esxi-1）；留空使用默认主机"
+        }
+      ]
+    },
+    {
+      "id": "register_vm",
+      "name": "注册虚拟机",
+      "description": "将数据存储中已有的 .vmx 注册到 ESXi 虚拟机清单",
+      "entry": "bin/esxi_manager.py",
+      "args": [
+        "register_vm"
+      ],
+      "timeout_seconds": 240,
+      "fields": [
+        {
+          "key": "vmx_path",
+          "label": "VMX 数据存储路径",
+          "type": "text",
+          "default": "",
+          "required": true,
+          "placeholder": "例如 [datastore1] my-vm/my-vm.vmx"
+        },
+        {
+          "key": "name",
+          "label": "显示名称",
+          "type": "text",
+          "default": "",
+          "placeholder": "可选；留空按 VMX 内配置的名称注册"
+        },
+        {
+          "key": "confirm",
+          "label": "确认执行",
+          "type": "select",
+          "options": [
+            "否",
+            "是"
+          ],
+          "default": "否",
+          "required": true,
+          "placeholder": "注册虚拟机前请选择「是」"
+        },
+        {
+          "key": "target_host",
+          "label": "目标 ESXi 主机",
+          "type": "text",
+          "default": "",
+          "placeholder": "可选：已配置的主机标识（如 esxi-1）；留空使用默认主机"
+        }
+      ]
+    },
+    {
+      "id": "unregister_vm",
+      "name": "从清单移除虚拟机",
+      "description": "将已关机的虚拟机从 ESXi 清单移除（注销），保留数据存储中的磁盘和配置文件",
+      "entry": "bin/esxi_manager.py",
+      "args": [
+        "unregister_vm"
+      ],
+      "timeout_seconds": 60,
+      "fields": [
+        {
+          "key": "vm_name",
+          "label": "虚拟机名称",
+          "type": "text",
+          "default": "",
+          "required": true,
+          "placeholder": "必须为关机状态"
+        },
+        {
+          "key": "confirm",
+          "label": "确认执行",
+          "type": "select",
+          "options": [
+            "否",
+            "是"
+          ],
+          "default": "否",
+          "required": true,
+          "placeholder": "请确认移除后磁盘文件仍会保留"
+        },
+        {
+          "key": "target_host",
+          "label": "目标 ESXi 主机",
+          "type": "text",
+          "default": "",
+          "placeholder": "可选：已配置的主机标识（如 esxi-1）；留空使用默认主机"
+        }
+      ]
+    },
+    {
+      "id": "delete_vm",
+      "name": "彻底删除虚拟机",
+      "description": "销毁已关机的虚拟机并从数据存储删除其虚拟机磁盘与配置文件，操作不可恢复",
+      "entry": "bin/esxi_manager.py",
+      "args": [
+        "delete_vm"
+      ],
+      "timeout_seconds": 240,
+      "fields": [
+        {
+          "key": "vm_name",
+          "label": "虚拟机名称",
+          "type": "text",
+          "default": "",
+          "required": true,
+          "placeholder": "必须为关机状态；删除后不可恢复"
+        },
+        {
+          "key": "confirm",
+          "label": "确认执行",
+          "type": "select",
+          "options": [
+            "否",
+            "是"
+          ],
+          "default": "否",
+          "required": true,
+          "placeholder": "确认后才会删除虚拟机及磁盘文件"
+        },
+        {
+          "key": "target_host",
+          "label": "目标 ESXi 主机",
+          "type": "text",
+          "default": "",
+          "placeholder": "可选：已配置的主机标识（如 esxi-1）；留空使用默认主机"
+        }
+      ]
+    },
+    {
+      "id": "datastores",
+      "name": "存储概览",
+      "description": "查看 ESXi 数据存储名称、类型、可访问状态、容量、可用空间与使用率",
+      "entry": "bin/esxi_manager.py",
+      "args": [
+        "datastores"
+      ],
+      "timeout_seconds": 30,
+      "fields": [
+        {
+          "key": "target_host",
+          "label": "目标 ESXi 主机",
+          "type": "text",
+          "default": "",
+          "placeholder": "可选：已配置的主机标识（如 esxi-1）；留空使用默认主机"
+        }
+      ]
+    }
+  ]
+}

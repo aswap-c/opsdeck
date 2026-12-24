@@ -1,0 +1,234 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://opsdeck.local/schemas/plugin-v1.1.json",
+  "title": "OpsDeck 插件清单标准 v1.1",
+  "description": "描述 plugin.json 的结构约束；唯一性、默认值与入口文件存在性等由 OpsDeck 平台安装校验负责。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "name", "version", "type", "actions"],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]{1,48}$",
+      "description": "插件唯一标识，小写字母开头，长度 2-49。"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "\\S"
+    },
+    "version": {
+      "type": "string",
+      "minLength": 5,
+      "maxLength": 32,
+      "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-((?:0|[1-9]\\d*|\\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\\.(?:0|[1-9]\\d*|\\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\\+([0-9a-zA-Z-]+(?:\\.[0-9a-zA-Z-]+)*))?$",
+      "description": "SemVer 2.0.0 版本号，例如 1.0.0、1.2.0-beta.1+build.7。"
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 500
+    },
+    "author": {
+      "type": "string",
+      "maxLength": 64
+    },
+    "icon": {
+      "type": "string",
+      "maxLength": 32,
+      "description": "平台内置图标标识；省略时使用 puzzle。"
+    },
+    "type": {
+      "type": "string",
+      "enum": ["remote", "local"]
+    },
+    "actions": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 20,
+      "items": { "type": "object" }
+    },
+    "ui": {
+      "$ref": "#/$defs/ui"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "type": { "const": "remote" } },
+        "required": ["type"]
+      },
+      "then": {
+        "properties": {
+          "actions": {
+            "items": { "$ref": "#/$defs/remoteAction" }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "type": { "const": "local" } },
+        "required": ["type"]
+      },
+      "then": {
+        "properties": {
+          "actions": {
+            "items": { "$ref": "#/$defs/localAction" }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "ui": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["entry"],
+      "properties": {
+        "entry": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?!/)(?!.*\\\\\\\\)(?!.*(?:^|/)\\.\\.(?:/|$))(?!.*(?:^|/)\\.(?:/|$)).+\\.html$",
+          "description": "插件包内的单文件 HTML 管理页面，例如 ui/index.html；必须是相对路径且随 ZIP 提供。"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "\\S",
+          "description": "左侧导航与页面标题，省略时使用插件 name。"
+        },
+        "icon": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "导航图标标识，省略时使用插件 icon。"
+        }
+      }
+    },
+    "actionId": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,48}$"
+    },
+    "actionName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "\\S"
+    },
+    "actionDescription": {
+      "type": "string",
+      "maxLength": 300
+    },
+    "timeoutSeconds": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 300,
+      "default": 60
+    },
+    "fields": {
+      "type": "array",
+      "maxItems": 20,
+      "items": { "$ref": "#/$defs/field" }
+    },
+    "field": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key"],
+      "properties": {
+        "key": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,31}$"
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "type": {
+          "type": "string",
+          "enum": ["text", "select"],
+          "default": "text"
+        },
+        "default": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "placeholder": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "required": {
+          "type": "boolean",
+          "default": false
+        },
+        "options": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "pattern": "\\S"
+          }
+        }
+      },
+      "if": {
+        "properties": { "type": { "const": "select" } },
+        "required": ["type"]
+      },
+      "then": {
+        "required": ["options"]
+      },
+      "else": {
+        "not": { "required": ["options"] }
+      }
+    },
+    "remoteAction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "command"],
+      "properties": {
+        "id": { "$ref": "#/$defs/actionId" },
+        "name": { "$ref": "#/$defs/actionName" },
+        "description": { "$ref": "#/$defs/actionDescription" },
+        "timeout_seconds": { "$ref": "#/$defs/timeoutSeconds" },
+        "fields": { "$ref": "#/$defs/fields" },
+        "command": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000,
+          "pattern": "\\S",
+          "description": "通过 {{key}} 引用 fields 中已声明的参数，由平台自动做 POSIX Shell 单引号转义。"
+        }
+      }
+    },
+    "localAction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "entry"],
+      "properties": {
+        "id": { "$ref": "#/$defs/actionId" },
+        "name": { "$ref": "#/$defs/actionName" },
+        "description": { "$ref": "#/$defs/actionDescription" },
+        "timeout_seconds": { "$ref": "#/$defs/timeoutSeconds" },
+        "fields": { "$ref": "#/$defs/fields" },
+        "entry": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?!/)(?!.*\\\\\\\\)(?!.*(?:^|/)\\.\\.(?:/|$))(?!.*(?:^|/)\\.(?:/|$)).+$",
+          "description": "插件根目录内的相对路径，不能是 plugin.json 或 manifest.json，入口文件必须存在于 ZIP 包内。"
+        },
+        "args": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "description": "启动参数模板，可包含 {{key}} 占位符，按原值替换后作为独立 argv 传入。"
+        }
+      }
+    }
+  }
+}

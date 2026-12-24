@@ -360,6 +360,7 @@ func (h *handler) rdpProxy(c *gin.Context) {
 		closeWS()
 		return
 	}
+	service.ApplyRDPOS(h.db, &host)
 
 	respPDU := buildRDCleanPathResponse(serverAddr, x224Response, certChain)
 	if err := sendBinary(respPDU); err != nil {

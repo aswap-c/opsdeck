@@ -61,10 +61,18 @@
     return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + inner + '</svg>';
   }
 
+  function brandSvg(d) {
+    return '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="' + d + '"/></svg>';
+  }
+
   const I = {
     brandGlyph: svg('<path d="M5 7l5 5-5 5"/><path d="M12 17h7"/>'),
     dashboard: svg('<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>'),
     server: svg('<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6"/>'),
+    windows: brandSvg('M0,0H11.377V11.372H0ZM12.623,0H24V11.372H12.623ZM0,12.623H11.377V24H0Zm12.623,0H24V24H12.623'),
+    centos: brandSvg('M12.076.066L8.883 3.28H3.348v5.434L0 12.01l3.349 3.298v5.39h5.374l3.285 3.236 3.285-3.236h5.43v-5.374L24 12.026l-3.232-3.252V3.321H15.31zm0 .749l2.49 2.506h-1.69v6.441l-.8.805-.81-.815V3.28H9.627zm-8.2 2.991h4.483L6.485 5.692l4.253 4.279v.654H9.94L5.674 6.423l-1.798 1.77zm5.227 0h1.635v5.415l-3.509-3.53zm4.302.043h1.687l1.83 1.842-3.517 3.539zm2.431 0h4.404v4.394l-1.83-1.842-4.241 4.267h-.764v-.69l4.261-4.287zm2.574 3.3l1.83 1.843v1.676h-5.327zm-12.735.013l3.515 3.462H3.876v-1.69zM3.348 9.454v1.697h6.377l.871.858-.782.77H3.35v1.786L.753 12.01zm17.42.068l2.488 2.503-2.533 2.55v-1.796h-6.41l-.75-.754.825-.83h6.38zm-9.502.978l.81.815.186-.188.614-.618v.686h.768l-.825.83.75.754h-.719v.808l-.842-.83-.741.73v-.707h-.7l.781-.77-.188-.186-.682-.672h.788zm-7.39 2.807h5.402l-3.603 3.55-1.798-1.772zm6.154 0h.708v.7l-4.404 4.338 1.852 1.824h-4.31v-4.342l1.798 1.77zm3.348 0h.715l4.317 4.343.186-.187 1.599-1.61v4.316h-4.366l1.853-1.825-.188-.185-4.116-4.054zm1.46 0h5.357v1.798l-1.785 1.796zm-2.83.191l.842.829v6.37h1.691l-2.532 2.495-2.533-2.495h1.79V14.23zm-1.27 1.251v5.42H8.939l-1.852-1.823zm2.64.097l3.552 3.499-1.853 1.825h-1.7z'),
+    ubuntu: brandSvg('M17.61.455a3.41 3.41 0 0 0-3.41 3.41 3.41 3.41 0 0 0 3.41 3.41 3.41 3.41 0 0 0 3.41-3.41 3.41 3.41 0 0 0-3.41-3.41zM12.92.8C8.923.777 5.137 2.941 3.148 6.451a4.5 4.5 0 0 1 .26-.007 4.92 4.92 0 0 1 2.585.737A8.316 8.316 0 0 1 12.688 3.6 4.944 4.944 0 0 1 13.723.834 11.008 11.008 0 0 0 12.92.8zm9.226 4.994a4.915 4.915 0 0 1-1.918 2.246 8.36 8.36 0 0 1-.273 8.303 4.89 4.89 0 0 1 1.632 2.54 11.156 11.156 0 0 0 .559-13.089zM3.41 7.932A3.41 3.41 0 0 0 0 11.342a3.41 3.41 0 0 0 3.41 3.409 3.41 3.41 0 0 0 3.41-3.41 3.41 3.41 0 0 0-3.41-3.41zm2.027 7.866a4.908 4.908 0 0 1-2.915.358 11.1 11.1 0 0 0 7.991 6.698 11.234 11.234 0 0 0 2.422.249 4.879 4.879 0 0 1-.999-2.85 8.484 8.484 0 0 1-.836-.136 8.304 8.304 0 0 1-5.663-4.32zm11.405.928a3.41 3.41 0 0 0-3.41 3.41 3.41 3.41 0 0 0 3.41 3.41 3.41 3.41 0 0 0 3.41-3.41 3.41 3.41 0 0 0-3.41-3.41z'),
+    linux: svg('<path d="M12 2.6c-2.9 0-5 2.3-5 5.3 0 1.7.6 2.7 1.5 3.8.9 1.1 1 2.2.2 3.6-.6 1-1.9 2.1-1.9 3.5 0 1.1 1.1 1.4 2.2.9 1-.4 2-.7 3-.7s2 .3 3 .7c1.1.5 2.2.2 2.2-.9 0-1.4-1.3-2.5-1.9-3.5-.8-1.4-.7-2.5.2-3.6.9-1.1 1.5-2.1 1.5-3.8 0-3-2.1-5.3-5-5.3z"/><path d="M9.8 8.6h.01M14.2 8.6h.01"/><path d="m10.3 10.6 1.7 2.1 1.7-2.1"/>'),
     terminal: svg('<rect x="2.5" y="4" width="19" height="16" rx="2"/><path d="m7 9 3 3-3 3M13 15h4"/>'),
     desktop: svg('<rect x="2.5" y="4" width="19" height="12.5" rx="2"/><path d="M8 20.5h8M12 16.5v4"/><path d="M7.5 8.5h9"/>'),
     puzzle: svg('<path d="M19.4 13.1a2.2 2.2 0 0 0 1.6-2.1 2.2 2.2 0 0 0-2.2-2.2h-1.4V7a2 2 0 0 0-2-2h-1.8v1.4a2.2 2.2 0 1 1-4.4 0V5H7.4a2 2 0 0 0-2 2v1.8h1.4a2.2 2.2 0 1 1 0 4.4H5.4v1.8a2 2 0 0 0 2 2h1.8v1.4a2.2 2.2 0 1 0 4.4 0V17h1.8a2 2 0 0 0 2-2v-1.9z"/>'),
@@ -335,7 +343,9 @@
 
   function logout(showTip) {
     cleanupPage();
+    disposeRealtimeSessions();
     clearAuth();
+    pluginNavPlugins = [];
     renderLogin();
     if (showTip) toast('已退出登录', 'info');
   }
@@ -382,6 +392,7 @@
         state.user = res.user;
         saveAuth();
         if (!location.hash || location.hash === '#/login') location.hash = '#/dashboard';
+        await loadPluginNavPlugins();
         renderShell();
         await onHash();
       } catch (err) {
@@ -419,11 +430,39 @@
     ] }
   ];
 
-  function renderShell() {
-    const u = state.user;
-    const displayName = u.display_name || u.username;
-    const initial = String(displayName).trim().charAt(0).toUpperCase() || 'U';
-    const navHtml = NAV_GROUPS.map(function (group) {
+  let pluginNavPlugins = [];
+
+  function pluginPagePath(plugin) {
+    return 'plugin/' + plugin.key;
+  }
+
+  function pluginPageTitle(plugin) {
+    return (plugin.ui && plugin.ui.title) || plugin.name;
+  }
+
+  function canUsePlugin(plugin) {
+    if (!plugin || !plugin.enabled) return false;
+    // 本地插件仅管理员可运行，非管理员不显示其功能页入口。
+    if (plugin.type === 'local' && !isAdmin()) return false;
+    return true;
+  }
+
+  function buildNavHtml() {
+    const groups = NAV_GROUPS.map(function (group) {
+      return { label: group.label, items: group.items.slice() };
+    });
+    const ext = groups.find(function (group) { return group.label === '扩展'; });
+    if (ext) {
+      pluginNavPlugins.filter(canUsePlugin).forEach(function (p) {
+        ext.items.push({
+          key: 'plugin:' + p.key,
+          label: pluginPageTitle(p),
+          icon: (p.ui && p.ui.icon) || p.icon || 'puzzle',
+          href: '#/' + pluginPagePath(p)
+        });
+      });
+    }
+    return groups.map(function (group) {
       const items = group.items.filter(function (it) {
         if (it.adminOnly && !isAdmin()) return false;
         if (it.writeOnly && !canWrite()) return false;
@@ -432,9 +471,57 @@
       if (!items.length) return '';
       return '<div class="nav-group"><div class="nav-label">' + esc(group.label) + '</div>' +
         items.map(function (it) {
-          return '<a class="nav-item" data-nav="' + it.key + '" href="#/' + it.key + '">' + I[it.icon] + '<span>' + esc(it.label) + '</span></a>';
+          const badge = (it.key === 'terminal' || it.key === 'rdp')
+            ? '<span class="nav-session-badge" data-nav-badge="' + it.key + '" hidden></span>'
+            : '';
+          const icon = I[it.icon] || I.puzzle;
+          return '<a class="nav-item" data-nav="' + esc(it.key) + '" href="' + esc(it.href || ('#/' + it.key)) + '">' + icon + '<span>' + esc(it.label) + '</span>' + badge + '</a>';
         }).join('') + '</div>';
     }).join('');
+  }
+
+  function getPluginPageDefs() {
+    const defs = {};
+    pluginNavPlugins.filter(canUsePlugin).forEach(function (p) {
+      const path = pluginPagePath(p);
+      defs[path] = {
+        title: pluginPageTitle(p),
+        sub: p.description || '插件提供管理功能',
+        nav: 'plugin:' + p.key,
+        pluginKey: p.key,
+        plugin: p,
+        render: function (root, params) { return renderPluginPage(root, p); }
+      };
+    });
+    return defs;
+  }
+
+  async function loadPluginNavPlugins() {
+    try {
+      const res = await api('/plugins');
+      pluginNavPlugins = (res.items || []).filter(canUsePlugin);
+    } catch (err) {
+      pluginNavPlugins = [];
+    }
+  }
+
+  function refreshPluginNavDom() {
+    const nav = $('#shell .nav');
+    if (!nav) return;
+    nav.innerHTML = buildNavHtml();
+    const parsed = parseHash();
+    const page = PAGES[parsed.path] || getPluginPageDefs()[parsed.path];
+    if (page) {
+      $$('.nav-item').forEach(function (a) { a.classList.toggle('active', a.dataset.nav === page.nav); });
+    }
+    updateNavSessionBadges();
+  }
+
+  function renderShell() {
+    const u = state.user;
+    const displayName = u.display_name || u.username;
+    const initial = String(displayName).trim().charAt(0).toUpperCase() || 'U';
+    const navHtml = buildNavHtml();
 
     $('#app').innerHTML =
       '<div class="shell" id="shell">' +
@@ -462,6 +549,7 @@
     $('#btn-logout').addEventListener('click', function () { logout(true); });
     $('#btn-password').addEventListener('click', openPasswordModal);
     $('#btn-refresh').addEventListener('click', function () { refreshContent(); });
+    updateNavSessionBadges();
   }
 
   /* ============================== 路由 ============================== */
@@ -482,8 +570,25 @@
       try { pageCleanup(); } catch (e) { /* ignore */ }
       pageCleanup = null;
     }
+    // 切换界面只关闭挂在页面上的文件传输弹窗，终端与 RDP 连接继续在后台保持。
+    if (currentPage === 'terminal' && typeof closeSftpModal === 'function') {
+      try { closeSftpModal(); } catch (e) { /* ignore */ }
+    }
+    if (currentPage === 'rdp' && typeof closeRdpFilesModal === 'function') {
+      try { closeRdpFilesModal(); } catch (e) { /* ignore */ }
+    }
     if (typeof stopExecPoll === 'function') stopExecPoll();
     if (typeof stopDeployPoll === 'function') stopDeployPoll();
+  }
+
+  // 仅在退出登录 / 会话失效时调用，关闭全部终端与远程桌面连接。
+  function disposeRealtimeSessions() {
+    if (typeof disposeTerminal === 'function') {
+      try { disposeTerminal(); } catch (e) { /* ignore */ }
+    }
+    if (typeof disposeRdp === 'function') {
+      try { disposeRdp('退出登录'); } catch (e) { /* ignore */ }
+    }
   }
 
   async function refreshContent() {
@@ -494,7 +599,7 @@
     if (!state.token || !state.user) return;
     const parsed = parseHash();
     const path = parsed.path;
-    const page = PAGES[path];
+    const page = PAGES[path] || getPluginPageDefs()[path];
     if (!page) {
       location.hash = '#/dashboard';
       return;
@@ -814,14 +919,37 @@
     return set;
   }
 
+  const HOST_OS_LABELS = { windows: 'Windows', centos: 'CentOS', ubuntu: 'Ubuntu', linux: 'Linux' };
+
+  function hostOSMeta(h) {
+    const os = String(h.os || '').trim();
+    const text = os.toLowerCase() || String(h.name || '').toLowerCase();
+    const isRdp = (h.protocol || 'ssh') === 'rdp';
+    let key = 'linux';
+    if (/centos/.test(text)) key = 'centos';
+    else if (/ubuntu/.test(text)) key = 'ubuntu';
+    else if (/linux|unix|bsd|debian|fedora|rocky|alma|red\s?hat|rhel|suse|oracle/.test(text)) key = 'linux';
+    else if (/windows|\bwin\s*(?:7|8|10|11|server)\b/.test(text)) key = 'windows';
+    else key = isRdp ? 'windows' : 'linux';
+    return { key: key, label: os || HOST_OS_LABELS[key], icon: I[key] };
+  }
+
   function hostRowHtml(h, writable) {
     const tags = h.tags ? h.tags.split(/[,，]/).map(function (t) { return t.trim(); }).filter(Boolean) : [];
     const isRdp = (h.protocol || 'ssh') === 'rdp';
     const port = h.port || (isRdp ? 3389 : 22);
+    const osMeta = hostOSMeta(h);
+    const protoLabel = isRdp ? 'RDP' : 'SSH';
+    const protoClass = isRdp ? 'rdp' : 'ssh';
     return '<tr>' +
-      '<td><div class="cell-strong">' + esc(h.name) + (isRdp ? ' <span class="tag tag-indigo">RDP</span>' : '') + '</div>' +
-        (h.jump_host_name ? '<div class="cell-sub"' + (h.jump_route_name ? ' title="路由：' + esc(h.jump_route_name) + '"' : '') + '>跳板：' + esc(h.jump_host_name) + '</div>' : '') +
-        (h.remark ? '<div class="cell-sub">' + esc(h.remark) + '</div>' : '') + '</td>' +
+      '<td><div class="host-name-cell">' +
+        '<span class="host-os-icon os-' + osMeta.key + '" title="' + esc(osMeta.label) + '">' + osMeta.icon + '</span>' +
+        '<div class="host-name-main">' +
+          '<div class="cell-strong host-name-line"><span>' + esc(h.name) + '</span><span class="tag host-proto-tag ' + protoClass + '">' + protoLabel + '</span></div>' +
+          (h.jump_host_name ? '<div class="cell-sub"' + (h.jump_route_name ? ' title="路由：' + esc(h.jump_route_name) + '"' : '') + '>跳板：' + esc(h.jump_host_name) + '</div>' : '') +
+          (h.remark ? '<div class="cell-sub">' + esc(h.remark) + '</div>' : '') +
+        '</div>' +
+      '</div></td>' +
       '<td><span class="mono">' + esc(h.ip) + ':' + port + '</span></td>' +
       '<td>' + esc(h.username) + (h.account_name ? '<div class="cell-sub">账号：' + esc(h.account_name) + '</div>' : '') + '</td>' +
       '<td>' + (isRdp ? '<span class="tag tag-plain">RDP 密码</span>' : '<span class="tag tag-plain">' + (h.auth_type === 'key' ? '私钥' : '密码') + '</span>') + (h.account_name ? ' <span class="tag tag-indigo">复用账号</span>' : '') + '</td>' +
@@ -1101,7 +1229,7 @@
           btn.innerHTML = '<span class="spinner sm"></span>测试中';
           try {
             const res = await api('/hosts/' + id + '/test', { method: 'POST' });
-            if (res.ok) toast((res.message || '连接成功') + ' · 耗时 ' + res.latency_ms + ' ms');
+            if (res.ok) toast((res.message || '连接成功') + (res.os ? ' · 系统：' + res.os : '') + ' · 耗时 ' + res.latency_ms + ' ms');
             else toast(res.message || '连接失败', 'error');
           } catch (err) { toast(err.message, 'error'); }
           btn.disabled = false;
@@ -1110,6 +1238,16 @@
         }
       });
     }
+
+    const refreshHostsOnReturn = function () {
+      if (document.visibilityState === 'visible') refreshContent();
+    };
+    window.addEventListener('focus', refreshHostsOnReturn);
+    document.addEventListener('visibilitychange', refreshHostsOnReturn);
+    pageCleanup = function () {
+      window.removeEventListener('focus', refreshHostsOnReturn);
+      document.removeEventListener('visibilitychange', refreshHostsOnReturn);
+    };
   }
 
   function openGroupModal(opts) {
@@ -1446,8 +1584,15 @@
         testBtn.innerHTML = '<span class="spinner sm"></span>' + (protocol === 'rdp' ? '验证中…' : '测试中…');
         try {
           const res = await api('/host-check', { method: 'POST', body: payload });
-          if (res.ok) toast((res.message || '连接成功') + ' · 耗时 ' + res.latency_ms + ' ms', 'success');
-          else toast(res.message || '连接失败', 'error');
+          if (res.ok) {
+            if (res.os) {
+              const osInput = form.querySelector('[name=os]');
+              if (osInput && !osInput.value.trim()) osInput.value = res.os;
+            }
+            toast((res.message || '连接成功') + (res.os ? ' · 系统：' + res.os : '') + ' · 耗时 ' + res.latency_ms + ' ms', 'success');
+          } else {
+            toast(res.message || '连接失败', 'error');
+          }
         } catch (err) {
           toast((err && err.message) || '测试失败', 'error');
         }
@@ -1957,7 +2102,11 @@
 
   /* ============================== 页面：Web 终端 ============================== */
 
-  const termState = { hosts: [], groups: [], sessions: [], activeId: null, seq: 0, resizeHandler: null, selectedHostId: '', collapsedGroups: new Set(), treeSearch: '' };
+  const termState = { hosts: [], groups: [], sessions: [], activeId: null, seq: 0, resizeHandler: null, selectedHostId: '', collapsedGroups: new Set(), treeSearch: '', viewEl: null, openTimer: null };
+
+  function termEl(sel) {
+    return termState.viewEl ? termState.viewEl.querySelector(sel) : null;
+  }
 
   function getActiveTermSession() {
     return termState.sessions.find(function (s) { return s.id === termState.activeId; }) || null;
@@ -1975,9 +2124,9 @@
   }
 
   function setTermStatus(kind, text) {
-    const el = $('#term-status');
+    const el = termEl('#term-status');
     if (el) el.className = 'term-status' + (kind && kind !== 'idle' ? ' ' + kind : '');
-    const t = $('#term-status-text');
+    const t = termEl('#term-status-text');
     if (t) {
       t.textContent = text;
       if (kind === 'connected') t.className = 'ok-text';
@@ -1995,12 +2144,13 @@
   }
 
   function fitTermSession(sess) {
-    if (!sess || !sess.fit || !sess.term) return;
+    if (!sess || !sess.fit || !sess.term || !sess.pane || !sess.pane.isConnected) return;
     try { sess.fit.fit(); } catch (e) { /* ignore */ }
   }
 
   function renderTermTabs() {
-    const bar = $('#term-tabs');
+    updateNavSessionBadges();
+    const bar = termEl('#term-tabs');
     if (!bar) return;
     if (!termState.sessions.length) {
       bar.style.display = 'none';
@@ -2023,7 +2173,7 @@
     const active = getActiveTermSession();
     const meta = termStatusMeta(active);
     setTermStatus(meta.cls, meta.text);
-    const empty = $('#term-empty');
+    const empty = termEl('#term-empty');
     if (empty) empty.style.display = termState.sessions.length ? 'none' : '';
   }
 
@@ -2056,14 +2206,21 @@
       window.removeEventListener('resize', termState.resizeHandler);
       termState.resizeHandler = null;
     }
-    const tabs = $('#term-tabs');
-    if (tabs) {
-      tabs.style.display = 'none';
-      tabs.innerHTML = '';
+    if (termState.openTimer) {
+      clearTimeout(termState.openTimer);
+      termState.openTimer = null;
     }
-    const empty = $('#term-empty');
-    if (empty) empty.style.display = '';
-    setTermStatus('idle', '未连接');
+    if (termState.viewEl && termState.viewEl.parentNode) {
+      termState.viewEl.parentNode.removeChild(termState.viewEl);
+    }
+    termState.viewEl = null;
+    termState.hosts = [];
+    termState.groups = [];
+    termState.selectedHostId = '';
+    termState.collapsedGroups = new Set();
+    termState.treeSearch = '';
+    termState.seq = 0;
+    updateNavSessionBadges();
   }
 
   function activateTermTab(id) {
@@ -2078,6 +2235,7 @@
     termState.selectedHostId = String(sess.hostId);
     updateTermTreeSelection();
     requestAnimationFrame(function () {
+      if (currentPage !== 'terminal') return;
       fitTermSession(sess);
       sendTermResizeFor(sess);
       if (sess.term && sess.status !== 'closed' && sess.status !== 'error') {
@@ -2109,7 +2267,9 @@
 
   function updateTermTreeSelection() {
     const sel = String(termState.selectedHostId || '');
-    $$('#term-tree [data-term-pick]').forEach(function (btn) {
+    const tree = termEl('#term-tree');
+    if (!tree) return;
+    Array.from(tree.querySelectorAll('[data-term-pick]')).forEach(function (btn) {
       btn.classList.toggle('active', btn.dataset.termPick === sel);
     });
   }
@@ -2121,7 +2281,7 @@
   }
 
   function renderTermHostTree() {
-    const tree = $('#term-tree');
+    const tree = termEl('#term-tree');
     if (!tree) return;
     const kw = String(termState.treeSearch || '').trim().toLowerCase();
     const hosts = termState.hosts || [];
@@ -2131,9 +2291,10 @@
     }
     const hostRow = function (h, showGroup) {
       const sel = String(h.id) === String(termState.selectedHostId);
+      const osMeta = hostOSMeta(h);
       const sub = esc(h.ip) + ':' + (h.port || 22) + (showGroup && h.group_name ? ' · ' + esc(h.group_name) : '');
       return '<button type="button" class="term-tree-host' + (sel ? ' active' : '') + '" data-term-pick="' + h.id + '" title="' + esc(h.name + ' · ' + h.ip + ':' + (h.port || 22)) + '">' +
-        '<span class="term-tree-host-icon">' + I.server + '</span>' +
+        '<span class="host-os-icon term-tree-os-icon os-' + osMeta.key + '" title="' + esc(osMeta.label) + '">' + osMeta.icon + '</span>' +
         '<span class="term-tree-hostmain">' +
           '<span class="term-tree-hostname">' + esc(h.name) + '</span>' +
           '<span class="term-tree-hostip">' + sub + '</span>' +
@@ -2222,14 +2383,15 @@
     // 同一主机已有进行中的会话则直接切换；已结束的旧会话关闭后重新打开
     const existing = termState.sessions.find(function (s) { return String(s.hostId) === hostId; });
     if (existing) {
-      if (existing.ws) {
+      const alive = existing.ws && existing.ws.readyState !== WebSocket.CLOSING && existing.ws.readyState !== WebSocket.CLOSED && existing.status !== 'closed' && existing.status !== 'error';
+      if (alive) {
         activateTermTab(existing.id);
         return;
       }
       closeTermTab(existing.id);
     }
 
-    const panes = $('#term-panes');
+    const panes = termEl('#term-panes');
     if (!panes) return;
     const sessId = 't' + (++termState.seq);
     const pane = document.createElement('div');
@@ -2614,95 +2776,136 @@
   }
 
   async function renderTerminal(root, params) {
-    await reloadTermHosts();
-    termState.sessions = [];
-    termState.activeId = null;
-    termState.collapsedGroups = new Set();
-    termState.treeSearch = '';
     const preset = params ? params.get('host') : null;
-    const validPreset = preset && (termState.hosts || []).some(function (h) { return String(h.id) === String(preset); });
-    termState.selectedHostId = validPreset ? String(preset) : '';
+    if (termState.openTimer) {
+      clearTimeout(termState.openTimer);
+      termState.openTimer = null;
+    }
 
-    root.innerHTML =
-      '<div class="card terminal-card">' +
-        '<div class="terminal-layout">' +
-          '<aside class="term-sidebar">' +
-            '<div class="term-sidebar-head">' +
-              '<div class="term-sidebar-title">' + I.folder + '<span>主机目录</span></div>' +
-              '<button type="button" class="icon-btn" id="term-tree-refresh" title="刷新主机目录">' + I.refresh + '</button>' +
-            '</div>' +
-            '<div class="term-sidebar-search">' + I.search + '<input class="input input-sm" id="term-tree-search" placeholder="搜索主机 / IP / 分组" autocomplete="off"></div>' +
-            '<div class="term-tree" id="term-tree"></div>' +
-          '</aside>' +
-          '<div class="term-main">' +
-            '<div class="terminal-bar">' +
-              '<div class="terminal-target">' +
-                '<button class="btn ghost" id="term-sftp" type="button" title="通过 SFTP 上传或下载文件">' + I.folder + '文件传输</button>' +
-                '<span class="term-bar-hint">在左侧目录中点击主机即可打开终端会话，可同时打开多台</span>' +
+    // 首次进入构建页面；之后切换返回时复用同一个 DOM，保留 xterm 实例与终端会话。
+    if (!termState.viewEl) {
+      root.innerHTML =
+        '<div class="card terminal-card">' +
+          '<div class="terminal-layout">' +
+            '<aside class="term-sidebar">' +
+              '<div class="term-sidebar-head">' +
+                '<div class="term-sidebar-title">' + I.folder + '<span>主机目录</span></div>' +
+                '<button type="button" class="icon-btn" id="term-tree-refresh" title="刷新主机目录">' + I.refresh + '</button>' +
               '</div>' +
-              '<div class="term-status" id="term-status"><span class="dot"></span><span id="term-status-text">未连接</span></div>' +
-            '</div>' +
-            '<div class="terminal-tabs" id="term-tabs" style="display:none"></div>' +
-            '<div class="terminal-stage">' +
-              '<div class="terminal-empty" id="term-empty">' + I.terminal + '<div>点击左侧目录中的主机，即可打开交互式 SSH 终端</div><div class="muted">支持同时连接多台主机，每个会话显示在独立标签页中；窗口大小自动同步，支持 vim、top 等全屏程序</div></div>' +
-              '<div class="term-panes" id="term-panes"></div>' +
+              '<div class="term-sidebar-search">' + I.search + '<input class="input input-sm" id="term-tree-search" placeholder="搜索主机 / IP / 分组" autocomplete="off"></div>' +
+              '<div class="term-tree" id="term-tree"></div>' +
+            '</aside>' +
+            '<div class="term-main">' +
+              '<div class="terminal-bar">' +
+                '<div class="terminal-target">' +
+                  '<button class="btn ghost" id="term-sftp" type="button" title="通过 SFTP 上传或下载文件">' + I.folder + '文件传输</button>' +
+                  '<span class="term-bar-hint">在左侧目录中点击主机即可打开终端会话，可同时打开多台</span>' +
+                '</div>' +
+                '<div class="term-status" id="term-status"><span class="dot"></span><span id="term-status-text">未连接</span></div>' +
+              '</div>' +
+              '<div class="terminal-tabs" id="term-tabs" style="display:none"></div>' +
+              '<div class="terminal-stage">' +
+                '<div class="terminal-empty" id="term-empty">' + I.terminal + '<div>点击左侧目录中的主机，即可打开交互式 SSH 终端</div><div class="muted">支持同时连接多台主机，每个会话显示在独立标签页中；切换页面不会断开，仅在手动关闭或空闲超时后断开；窗口大小自动同步，支持 vim、top 等全屏程序</div></div>' +
+                '<div class="term-panes" id="term-panes"></div>' +
+              '</div>' +
             '</div>' +
           '</div>' +
-        '</div>' +
-      '</div>';
+        '</div>';
+      termState.viewEl = root.firstElementChild;
+      const view = termState.viewEl;
 
-    $('#term-tree-search').addEventListener('input', function (e) {
-      termState.treeSearch = e.target.value;
-      renderTermHostTree();
-    });
-    $('#term-tree-refresh').addEventListener('click', async function () {
-      try {
-        await reloadTermHosts();
+      view.querySelector('#term-tree-search').addEventListener('input', function (e) {
+        termState.treeSearch = e.target.value;
         renderTermHostTree();
-        toast('主机目录已刷新', 'info');
-      } catch (err) {
-        toast(err.message, 'error');
-      }
-    });
-    $('#term-tree').addEventListener('click', function (e) {
-      const groupEl = e.target.closest('[data-term-group]');
-      if (groupEl) {
-        const name = groupEl.dataset.termGroup;
-        if (termState.collapsedGroups.has(name)) termState.collapsedGroups.delete(name);
-        else termState.collapsedGroups.add(name);
-        renderTermHostTree();
-        return;
-      }
-      const hostEl = e.target.closest('[data-term-pick]');
-      if (hostEl) {
-        openTermSession(String(hostEl.dataset.termPick));
-      }
-    });
-    $('#term-sftp').addEventListener('click', openSftpModal);
-    $('#term-tabs').addEventListener('click', function (e) {
-      const closeBtn = e.target.closest('[data-term-close]');
-      if (closeBtn) {
-        e.stopPropagation();
-        closeTermTab(closeBtn.dataset.termClose);
-        return;
-      }
-      const tab = e.target.closest('[data-term-tab]');
-      if (tab) activateTermTab(tab.dataset.termTab);
-    });
-    termState.resizeHandler = debounce(function () {
-      const active = getActiveTermSession();
-      if (!active) return;
-      fitTermSession(active);
-      sendTermResizeFor(active);
-    }, 150);
-    window.addEventListener('resize', termState.resizeHandler);
-    pageCleanup = function () { disposeTerminal(); };
+      });
+      view.querySelector('#term-tree-refresh').addEventListener('click', async function () {
+        try {
+          await reloadTermHosts();
+          renderTermHostTree();
+          renderTermTabs();
+          updateTermChrome();
+          toast('主机目录已刷新', 'info');
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      });
+      view.querySelector('#term-tree').addEventListener('click', function (e) {
+        const groupEl = e.target.closest('[data-term-group]');
+        if (groupEl) {
+          const name = groupEl.dataset.termGroup;
+          if (termState.collapsedGroups.has(name)) termState.collapsedGroups.delete(name);
+          else termState.collapsedGroups.add(name);
+          renderTermHostTree();
+          return;
+        }
+        const hostEl = e.target.closest('[data-term-pick]');
+        if (hostEl) {
+          openTermSession(String(hostEl.dataset.termPick));
+        }
+      });
+      view.querySelector('#term-sftp').addEventListener('click', openSftpModal);
+      view.querySelector('#term-tabs').addEventListener('click', function (e) {
+        const closeBtn = e.target.closest('[data-term-close]');
+        if (closeBtn) {
+          e.stopPropagation();
+          closeTermTab(closeBtn.dataset.termClose);
+          return;
+        }
+        const tab = e.target.closest('[data-term-tab]');
+        if (tab) activateTermTab(tab.dataset.termTab);
+      });
+      termState.resizeHandler = debounce(function () {
+        if (currentPage !== 'terminal') return;
+        const active = getActiveTermSession();
+        if (!active) return;
+        fitTermSession(active);
+        sendTermResizeFor(active);
+      }, 150);
+      window.addEventListener('resize', termState.resizeHandler);
+    } else {
+      root.innerHTML = '';
+      root.appendChild(termState.viewEl);
+    }
+
+    try {
+      await reloadTermHosts();
+    } catch (err) {
+      throw err;
+    }
+
+    const hostExists = function (id) {
+      return (termState.hosts || []).some(function (h) { return String(h.id) === String(id); });
+    };
+    const active = getActiveTermSession();
+    let selected = String(termState.selectedHostId || '');
+    if (!hostExists(selected) && active && hostExists(active.hostId)) selected = String(active.hostId);
+    if (!hostExists(selected)) selected = '';
+    termState.selectedHostId = selected;
+
+    const searchInput = termEl('#term-tree-search');
+    if (searchInput) searchInput.value = termState.treeSearch || '';
+
+    const validPreset = preset && hostExists(preset);
+    if (validPreset) {
+      termState.selectedHostId = String(preset);
+    }
     renderTermHostTree();
     renderTermTabs();
     updateTermChrome();
+    updateTermTreeSelection();
 
     if (validPreset) {
-      setTimeout(function () { openTermSession(String(preset)); }, 40);
+      termState.openTimer = setTimeout(function () {
+        termState.openTimer = null;
+        if (currentPage !== 'terminal') return;
+        openTermSession(String(preset));
+      }, 40);
+    } else if (active) {
+      requestAnimationFrame(function () {
+        if (currentPage !== 'terminal') return;
+        fitTermSession(active);
+        sendTermResizeFor(active);
+      });
     }
   }
 
@@ -4785,8 +4988,52 @@
     seq: 0,
     resTimer: null,
     resizeHandler: null,
-    resizeObserver: null
+    resizeObserver: null,
+    viewEl: null
   };
+
+  // RDP 文本剪贴板同步状态（浏览器剪贴板 <-> IronRDP CLIPRDR）。
+  const RDP_CLIPBOARD_POLL_MS = 500;
+  const rdpClipState = {
+    timer: null,
+    session: null,
+    reading: false,
+    writing: false,
+    lastLocal: null,
+    lastSent: null,
+    lastRemote: null,
+    pendingRemote: null,
+    focusHandler: null,
+    visibilityHandler: null,
+    warnedRead: false,
+    warnedWrite: false,
+    forcePending: false,
+    nextWriteAt: 0,
+    writeBlockedUntilFocus: false,
+    remoteSeq: 0
+  };
+  function rdpEl(sel) {
+    return rdpState.viewEl ? rdpState.viewEl.querySelector(sel) : document.querySelector(sel);
+  }
+
+  function updateNavSessionBadges() {
+    const shell = document.getElementById('shell');
+    if (!shell) return;
+    const termBadge = shell.querySelector('[data-nav-badge="terminal"]');
+    if (termBadge) {
+      const n = termState.sessions.filter(function (s) { return s.status === 'connecting' || s.status === 'connected'; }).length;
+      termBadge.textContent = n ? (n > 99 ? '99+' : String(n)) : '';
+      termBadge.hidden = !n;
+      termBadge.title = n ? n + ' 个终端会话保持连接' : '';
+    }
+    const rdpBadge = shell.querySelector('[data-nav-badge="rdp"]');
+    if (rdpBadge) {
+      const n = (rdpState.connected || rdpState.connecting) ? 1 : 0;
+      rdpBadge.textContent = n ? '1' : '';
+      rdpBadge.hidden = !n;
+      rdpBadge.title = n ? '远程桌面会话保持连接' : '';
+    }
+  }
 
   const rdpFiles = {
     uploadFiles: new Map(),
@@ -5037,7 +5284,7 @@
   }
 
   function currentRdpResolution() {
-    const sel = $('#rdp-resolution');
+    const sel = rdpEl('#rdp-resolution');
     const raw = sel ? sel.value : storedRdpResolution();
     const parts = String(raw || '').split('x');
     const w = Number(parts[0]);
@@ -5047,7 +5294,7 @@
   }
 
   function syncRdpResolutionSelect(w, h) {
-    const sel = $('#rdp-resolution');
+    const sel = rdpEl('#rdp-resolution');
     if (!sel) return;
     const val = w + 'x' + h;
     const exists = Array.prototype.some.call(sel.options, function (o) { return o.value === val; });
@@ -5059,8 +5306,8 @@
 
   // 将画布按比例缩放到容器可用区域（画布 CSS 尺寸与实际渲染内容一致，保证鼠标坐标换算准确）。
   function fitRdpCanvas() {
-    const canvas = $('#rdp-canvas');
-    const wrap = $('#rdp-canvas-wrap');
+    const canvas = rdpEl('#rdp-canvas');
+    const wrap = rdpEl('#rdp-canvas-wrap');
     if (!canvas || !wrap) return;
     const cw = canvas.width || 1280;
     const ch = canvas.height || 720;
@@ -5074,7 +5321,7 @@
 
   function rdpHandleDesktopResize(w, h) {
     const current = rdpState.session;
-    const cvs = $('#rdp-canvas');
+    const cvs = rdpEl('#rdp-canvas');
     if (!current || !cvs) return;
     let nw = Number(w);
     let nh = Number(h);
@@ -5101,7 +5348,7 @@
 
   function applyRdpResolution(res) {
     const session = rdpState.session;
-    const canvas = $('#rdp-canvas');
+    const canvas = rdpEl('#rdp-canvas');
     if (!session || !canvas || !rdpState.connected) return;
     const beforeW = canvas.width || res.w;
     const beforeH = canvas.height || res.h;
@@ -5151,6 +5398,7 @@
 
   function reconnectRdpWithResolution() {
     if (!rdpState.host) return;
+    rdpClipboardStop();
     rdpFinishRecord('切换分辨率重连');
     rdpState.seq++;
     const old = rdpState.session;
@@ -5201,7 +5449,7 @@
   }
 
   function rdpFileBadgeUpdate() {
-    const badge = $('#rdp-files-badge');
+    const badge = rdpEl('#rdp-files-badge');
     if (!badge) return;
     const n = rdpFiles.remoteFiles.filter(function (f) {
       return f.status === 'available' || f.status === 'error' || f.status === 'downloading';
@@ -5210,17 +5458,21 @@
     badge.textContent = n > 99 ? '99+' : String(n);
   }
 
-  function resetRdpFiles() {
+  function closeRdpFilesModal() {
     if (rdpFiles.modal) {
       try { rdpFiles.modal.close(); } catch (e) { /* ignore */ }
       rdpFiles.modal = null;
     }
+  }
+
+  function resetRdpFiles() {
+    closeRdpFilesModal();
     rdpFiles.uploadFiles.clear();
     rdpFiles.uploaded = [];
     rdpFiles.remoteFiles = [];
     rdpFiles.streams.clear();
     rdpFiles.nextStreamId = 1;
-    const filesBtn = $('#rdp-files');
+    const filesBtn = rdpEl('#rdp-files');
     if (filesBtn) filesBtn.disabled = true;
     rdpFileBadgeUpdate();
   }
@@ -5533,23 +5785,24 @@
   }
 
   function rdpSetStatus(kind, text) {
-    const el = $('#rdp-status');
-    const txt = $('#rdp-status-text');
+    const el = rdpEl('#rdp-status');
+    const txt = rdpEl('#rdp-status-text');
     if (el) el.className = 'rdp-status ' + (kind || '');
     if (txt) txt.textContent = text || '';
+    updateNavSessionBadges();
   }
 
   function rdpSetOverlay(text) {
-    const ov = $('#rdp-overlay');
-    const txt = $('#rdp-overlay-text');
+    const ov = rdpEl('#rdp-overlay');
+    const txt = rdpEl('#rdp-overlay-text');
     if (ov) ov.style.display = text ? '' : 'none';
     if (txt && text) txt.textContent = text;
   }
 
   function rdpResetView(showError) {
-    const ov = $('#rdp-overlay');
-    const wrap = $('#rdp-canvas-wrap');
-    const empty = $('#rdp-empty');
+    const ov = rdpEl('#rdp-overlay');
+    const wrap = rdpEl('#rdp-canvas-wrap');
+    const empty = rdpEl('#rdp-empty');
     if (ov) ov.style.display = 'none';
     if (wrap) wrap.style.display = 'none';
     if (empty) {
@@ -5557,14 +5810,15 @@
       empty.classList.toggle('error', !!showError);
     }
     if (!showError) {
-      const title = $('#rdp-empty-title');
-      const sub = $('#rdp-empty-sub');
+      const title = rdpEl('#rdp-empty-title');
+      const sub = rdpEl('#rdp-empty-sub');
       if (title) title.textContent = '点击「连接」打开 Windows 远程桌面';
       if (sub) sub.textContent = '通过浏览器直接连接，无需安装远程桌面客户端';
     }
   }
 
   function rdpFinish(kind, text, reason) {
+    rdpClipboardStop();
     rdpFinishRecord(reason || text || '会话结束');
     if (rdpState.abort) {
       try { rdpState.abort.abort(); } catch (e) { /* ignore */ }
@@ -5579,9 +5833,9 @@
     rdpState.connecting = false;
     rdpSetOverlay(null);
     rdpResetView(kind === 'error');
-    const connectBtn = $('#rdp-connect');
-    const disconnectBtn = $('#rdp-disconnect');
-    const resSelect = $('#rdp-resolution');
+    const connectBtn = rdpEl('#rdp-connect');
+    const disconnectBtn = rdpEl('#rdp-disconnect');
+    const resSelect = rdpEl('#rdp-resolution');
     if (connectBtn) { connectBtn.disabled = false; connectBtn.innerHTML = I.desktop + '连接'; }
     if (disconnectBtn) disconnectBtn.disabled = true;
     if (resSelect) resSelect.disabled = false;
@@ -5589,8 +5843,10 @@
     rdpSetStatus(kind === 'error' ? 'error' : '', text || '未连接');
   }
 
-  function disposeRdp() {
-    rdpFinishRecord('页面关闭或切换');
+  // 仅在退出登录、切换远程桌面主机或页面销毁时调用，关闭当前远程桌面会话。
+  function disposeRdp(reason) {
+    rdpClipboardStop();
+    rdpFinishRecord(reason || '连接已关闭');
     rdpState.seq++;
     const session = rdpState.session;
     rdpState.session = null;
@@ -5616,7 +5872,12 @@
       try { session.shutdown(); } catch (e) { /* ignore */ }
     }
     resetRdpFiles();
+    if (rdpState.viewEl && rdpState.viewEl.parentNode) {
+      rdpState.viewEl.parentNode.removeChild(rdpState.viewEl);
+    }
+    rdpState.viewEl = null;
     rdpState.host = null;
+    updateNavSessionBadges();
   }
 
   function disconnectRdp() {
@@ -5696,15 +5957,258 @@
     canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); }, { signal: signal });
   }
 
+  /* ---------- RDP 文本剪贴板同步（浏览器剪贴板 <-> CLIPRDR） ---------- */
+
+  function rdpClipboardAvailable() {
+    return !!(navigator.clipboard &&
+      typeof navigator.clipboard.readText === 'function' &&
+      typeof navigator.clipboard.writeText === 'function');
+  }
+
+  function rdpClipboardUnavailableText() {
+    if (!window.isSecureContext) {
+      return '当前页面不是 HTTPS 安全上下文，浏览器禁止访问剪贴板；请通过 HTTPS 或 localhost 访问 OpsDeck 后再使用 RDP 剪贴板同步';
+    }
+    return '当前浏览器不支持剪贴板 API，无法自动同步 RDP 剪贴板';
+  }
+
+  function rdpClipboardErrText(err) {
+    if (!err) return '未知错误';
+    if (err.name === 'NotAllowedError') return '浏览器未授权访问剪贴板';
+    if (err.name === 'ClipboardTimeoutError') return String(err.message || '剪贴板操作超时');
+    return String(err.message || err);
+  }
+
+  function rdpClipboardWithTimeout(promise, ms, label) {
+    let timer = null;
+    const timeout = new Promise(function (_, reject) {
+      timer = setTimeout(function () {
+        const error = new Error(label + '超时');
+        error.name = 'ClipboardTimeoutError';
+        reject(error);
+      }, ms);
+    });
+    return Promise.race([promise, timeout]).finally(function () {
+      if (timer !== null) clearTimeout(timer);
+    });
+  }
+
+  function rdpClipboardExtractText(data) {
+    if (!data || typeof data.items !== 'function') return '';
+    try {
+      const items = data.items() || [];
+      let fallback = '';
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        const mime = String(item && item.mimeType ? item.mimeType() : '');
+        if (mime !== 'text/plain' && mime.indexOf('text/') !== 0) continue;
+        const value = item.value();
+        if (typeof value !== 'string') continue;
+        if (mime === 'text/plain') return value;
+        if (!fallback) fallback = value;
+      }
+      return fallback;
+    } catch (e) {
+      return '';
+    }
+  }
+
+  async function rdpClipboardSendText(session, text) {
+    if (!rdpWasm || rdpState.session !== session) return false;
+    const data = new rdpWasm.ClipboardData();
+    if (text) data.addText('text/plain', text);
+    await session.onClipboardPaste(data);
+    return true;
+  }
+
+  function rdpClipboardWarnRead(message) {
+    if (rdpClipState.warnedRead) return;
+    rdpClipState.warnedRead = true;
+    toast(message, 'warning');
+  }
+
+  function rdpClipboardWarnWrite(message) {
+    if (rdpClipState.warnedWrite) return;
+    rdpClipState.warnedWrite = true;
+    toast(message, 'warning');
+  }
+
+  async function rdpClipboardApplyPendingRemote() {
+    const cs = rdpClipState;
+    const session = cs.session;
+    if (cs.pendingRemote === null || cs.writing) return;
+    if (!session || rdpState.session !== session) return;
+    if (!rdpClipboardAvailable()) {
+      cs.pendingRemote = null;
+      rdpClipboardWarnWrite(rdpClipboardUnavailableText());
+      return;
+    }
+    if (cs.writeBlockedUntilFocus || Date.now() < cs.nextWriteAt) return;
+    const text = cs.pendingRemote;
+    const prevLocal = cs.lastLocal;
+    cs.writing = true;
+    cs.lastLocal = text;
+    let wrote = false;
+    try {
+      await rdpClipboardWithTimeout(navigator.clipboard.writeText(text), 1800, '写入本机剪贴板');
+      if (cs.session !== session) return;
+      wrote = true;
+      if (cs.pendingRemote === text) cs.pendingRemote = null;
+      cs.nextWriteAt = 0;
+    } catch (err) {
+      if (cs.session !== session) return;
+      if (rdpClipState === cs && cs.lastLocal === text) cs.lastLocal = prevLocal;
+      if (!document.hasFocus() || document.visibilityState === 'hidden') {
+        // 浏览器要求当前文档有焦点才能写剪贴板；保留待同步内容，回到页面时立即重试。
+        cs.writeBlockedUntilFocus = true;
+      } else {
+        cs.nextWriteAt = Date.now() + 1000;
+        rdpClipboardWarnWrite('无法将远程复制的内容写入本机剪贴板：' + rdpClipboardErrText(err) + '。请允许浏览器的剪贴板权限后重试');
+      }
+    } finally {
+      if (cs.session === session) {
+        cs.writing = false;
+        if (wrote && cs.pendingRemote !== null) {
+          setTimeout(function () { rdpClipboardApplyPendingRemote(); }, 0);
+        }
+      }
+    }
+  }
+
+  async function rdpClipboardSyncLocal(session, force) {
+    const cs = rdpClipState;
+    if (!session || rdpState.session !== session || cs.session !== session) return;
+    if (cs.reading || cs.writing) {
+      if (force) cs.forcePending = true;
+      return;
+    }
+    if (!rdpClipboardAvailable()) {
+      rdpClipboardWarnRead(rdpClipboardUnavailableText());
+      if (force) {
+        try { await rdpClipboardSendText(session, cs.lastSent || ''); } catch (e) { /* ignore */ }
+      }
+      return;
+    }
+    if (!force && (!document.hasFocus() || document.visibilityState === 'hidden')) return;
+    cs.reading = true;
+    const remoteSeq = cs.remoteSeq;
+    let text;
+    try {
+      text = await rdpClipboardWithTimeout(navigator.clipboard.readText(), 2500, '读取本机剪贴板');
+    } catch (err) {
+      cs.reading = false;
+      if (rdpState.session !== session || cs.session !== session) return;
+      if (document.hasFocus()) {
+        rdpClipboardWarnRead('无法读取本机剪贴板：' + rdpClipboardErrText(err) + '。请在浏览器地址栏允许剪贴板权限后重试');
+      }
+      if (force) {
+        try { await rdpClipboardSendText(session, cs.lastSent || ''); } catch (e) { /* ignore */ }
+      }
+      return;
+    }
+    cs.reading = false;
+    if (rdpState.session !== session || cs.session !== session) return;
+    if (cs.remoteSeq !== remoteSeq) return; // 读取期间远程复制了新内容，避免把旧的本机内容发回去
+    text = typeof text === 'string' ? text : '';
+    if (!force && text === cs.lastLocal) return;
+    cs.lastLocal = text;
+    try {
+      const sent = await rdpClipboardSendText(session, text);
+      if (sent && cs.session === session) cs.lastSent = text;
+    } catch (e) { /* ignore clipboard send errors */ }
+  }
+
+  async function rdpClipboardTick() {
+    const cs = rdpClipState;
+    const session = cs.session;
+    if (!session || rdpState.session !== session || !rdpState.connected) return;
+    // 远程复制写回本机优先处理：不要等本机剪贴板读取完成，缩短切走窗口前的写回延迟。
+    await rdpClipboardApplyPendingRemote();
+    if (cs.forcePending) {
+      cs.forcePending = false;
+      await rdpClipboardSyncLocal(session, true);
+    } else {
+      await rdpClipboardSyncLocal(session, false);
+    }
+    await rdpClipboardApplyPendingRemote();
+  }
+
+  function rdpClipboardKick() {
+    const cs = rdpClipState;
+    if (!cs.session || rdpState.session !== cs.session) return;
+    rdpClipboardTick().catch(function () { /* ignore */ });
+  }
+
+  function rdpClipboardRemoteChanged(data) {
+    const cs = rdpClipState;
+    if (!cs.session || rdpState.session !== cs.session) return;
+    const text = rdpClipboardExtractText(data);
+    if (!text) return; // 仅文件或空剪贴板
+    cs.remoteSeq++;
+    cs.lastRemote = text;
+    cs.pendingRemote = text;
+    cs.nextWriteAt = 0;
+    if (document.hasFocus() && document.visibilityState !== 'hidden') cs.writeBlockedUntilFocus = false;
+    rdpClipboardKick();
+  }
+
+  function rdpClipboardStart(session) {
+    rdpClipboardStop();
+    const cs = rdpClipState;
+    cs.session = session;
+    cs.lastLocal = null;
+    cs.lastSent = null;
+    cs.lastRemote = null;
+    cs.pendingRemote = null;
+    cs.reading = false;
+    cs.writing = false;
+    cs.warnedRead = false;
+    cs.warnedWrite = false;
+    cs.forcePending = false;
+    cs.nextWriteAt = 0;
+    cs.writeBlockedUntilFocus = false;
+    cs.remoteSeq = 0;
+    cs.focusHandler = function () {
+      cs.writeBlockedUntilFocus = false;
+      cs.nextWriteAt = 0;
+      rdpClipboardKick();
+    };
+    cs.visibilityHandler = function () {
+      if (document.visibilityState === 'visible') {
+        cs.writeBlockedUntilFocus = false;
+        cs.nextWriteAt = 0;
+        rdpClipboardKick();
+      }
+    };
+    window.addEventListener('focus', cs.focusHandler);
+    document.addEventListener('visibilitychange', cs.visibilityHandler);
+    cs.timer = setInterval(function () { rdpClipboardTick().catch(function () { /* ignore */ }); }, RDP_CLIPBOARD_POLL_MS);
+    if (!rdpClipboardAvailable()) rdpClipboardWarnRead(rdpClipboardUnavailableText());
+  }
+
+  function rdpClipboardStop() {
+    const cs = rdpClipState;
+    if (cs.timer) { clearInterval(cs.timer); cs.timer = null; }
+    if (cs.focusHandler) { window.removeEventListener('focus', cs.focusHandler); cs.focusHandler = null; }
+    if (cs.visibilityHandler) { document.removeEventListener('visibilitychange', cs.visibilityHandler); cs.visibilityHandler = null; }
+    cs.session = null;
+    cs.reading = false;
+    cs.writing = false;
+    cs.pendingRemote = null;
+    cs.forcePending = false;
+    cs.nextWriteAt = 0;
+    cs.writeBlockedUntilFocus = false;
+  }
+
   async function connectRdp() {
     if (rdpState.connecting || rdpState.session || !rdpState.host) return;
     const host = rdpState.host;
     const seq = ++rdpState.seq;
     const recordRef = rdpNewSessionRef();
-    const connectBtn = $('#rdp-connect');
-    const disconnectBtn = $('#rdp-disconnect');
-    const resSelect = $('#rdp-resolution');
-    const canvas = $('#rdp-canvas');
+    const connectBtn = rdpEl('#rdp-connect');
+    const disconnectBtn = rdpEl('#rdp-disconnect');
+    const resSelect = rdpEl('#rdp-resolution');
+    const canvas = rdpEl('#rdp-canvas');
     if (!canvas) return;
     const resolution = currentRdpResolution();
     resetRdpFiles();
@@ -5757,19 +6261,13 @@
       builder.extension(new mod.Extension('unlock_callback', function () { /* ignore */ }));
       builder.extension(new mod.Extension('locks_expired_callback', function () { /* ignore */ }));
 
-      let clipReady = false;
-      builder.remoteClipboardChangedCallback(function () { clipReady = true; });
+      builder.remoteClipboardChangedCallback(function (data) {
+        rdpClipboardRemoteChanged(data);
+      });
       builder.forceClipboardUpdateCallback(async function () {
-        if (clipReady) return;
-        clipReady = true;
         const current = rdpState.session;
         if (!current) return;
-        const data = new mod.ClipboardData();
-        try {
-          const text = (navigator.clipboard && navigator.clipboard.readText) ? await navigator.clipboard.readText() : '';
-          if (text) data.addText('text/plain', text);
-        } catch (e) { /* 无剪贴板权限时发送空内容 */ }
-        try { await current.onClipboardPaste(data); } catch (e) { /* ignore */ }
+        await rdpClipboardSyncLocal(current, true);
       });
       builder.setCursorStyleCallbackContext(canvas);
       builder.setCursorStyleCallback(function (style) { canvas.style.cursor = style || 'default'; });
@@ -5789,8 +6287,8 @@
       canvas.height = ds.height;
       syncRdpResolutionSelect(ds.width, ds.height);
       rdpSetOverlay(null);
-      const wrap = $('#rdp-canvas-wrap');
-      const empty = $('#rdp-empty');
+      const wrap = rdpEl('#rdp-canvas-wrap');
+      const empty = rdpEl('#rdp-empty');
       if (empty) empty.style.display = 'none';
       if (wrap) wrap.style.display = '';
       fitRdpCanvas();
@@ -5798,7 +6296,7 @@
       if (connectBtn) { connectBtn.disabled = true; connectBtn.innerHTML = I.check + '已连接'; }
       if (disconnectBtn) disconnectBtn.disabled = false;
       if (resSelect) resSelect.disabled = false;
-      const filesBtn = $('#rdp-files');
+      const filesBtn = rdpEl('#rdp-files');
       if (filesBtn) filesBtn.disabled = false;
       if (ds.width !== resolution.w || ds.height !== resolution.h) {
         toast('远程主机仅支持到 ' + ds.width + '×' + ds.height + '，当前分辨率已保持为该值（可能受虚拟机显示驱动或最大分辨率限制）', 'error');
@@ -5809,6 +6307,7 @@
       bindRdpInput(canvas, session, mod, rdpState.abort.signal);
       canvas.focus();
       rdpStartRecord(session, canvas, host, { w: ds.width, h: ds.height }, recordRef);
+      rdpClipboardStart(session);
 
       session.run().then(function (info) {
         if (rdpState.session !== session) return;
@@ -5819,8 +6318,8 @@
         if (rdpState.session !== session) return;
         const msg = rdpErrorText(e);
         rdpFinish('error', '连接中断');
-        const title = $('#rdp-empty-title');
-        const sub = $('#rdp-empty-sub');
+        const title = rdpEl('#rdp-empty-title');
+        const sub = rdpEl('#rdp-empty-sub');
         if (title) title.textContent = '连接中断';
         if (sub) sub.textContent = msg;
         toast('远程桌面连接中断：' + msg, 'error');
@@ -5830,8 +6329,8 @@
       if (rdpState.seq !== seq) return;
       const msg = rdpErrorText(e);
       rdpFinish('error', '连接失败');
-      const title = $('#rdp-empty-title');
-      const sub = $('#rdp-empty-sub');
+      const title = rdpEl('#rdp-empty-title');
+      const sub = rdpEl('#rdp-empty-sub');
       if (title) title.textContent = '连接失败';
       if (sub) sub.textContent = msg;
       toast('远程桌面连接失败：' + msg, 'error');
@@ -5857,7 +6356,7 @@
   }
 
   function renderRdpHostTree(selectedHostId) {
-    const tree = $('#rdp-tree');
+    const tree = rdpEl('#rdp-tree');
     if (!tree) return;
     const kw = String(rdpTree.search || '').trim().toLowerCase();
     const hosts = rdpTree.hosts || [];
@@ -5868,9 +6367,10 @@
     const hostRow = function (h, showGroup) {
       const sel = String(h.id) === String(selectedHostId || '');
       const port = h.port || 3389;
+      const osMeta = hostOSMeta(h);
       const sub = esc(h.ip) + ':' + port + (showGroup && h.group_name ? ' · ' + esc(h.group_name) : '');
       return '<button type="button" class="term-tree-host' + (sel ? ' active' : '') + '" data-rdp-tree-pick="' + h.id + '" title="' + esc(h.name + ' · ' + h.ip + ':' + port) + '">' +
-        '<span class="term-tree-host-icon">' + I.desktop + '</span>' +
+        '<span class="host-os-icon term-tree-os-icon os-' + osMeta.key + '" title="' + esc(osMeta.label) + '">' + osMeta.icon + '</span>' +
         '<span class="term-tree-hostmain">' +
           '<span class="term-tree-hostname">' + esc(h.name) + '</span>' +
           '<span class="term-tree-hostip">' + sub + '</span>' +
@@ -5956,21 +6456,25 @@
     location.hash = '#/rdp?host=' + hostId;
   }
 
+  async function reloadRdpTree() {
+    const results = await Promise.all([api('/hosts'), api('/groups')]);
+    rdpTree.hosts = (results[0].items || []).filter(function (h) { return (h.protocol || 'ssh') === 'rdp'; });
+    rdpTree.groups = results[1].items || [];
+  }
+
   function bindRdpSidebar(selectedHostId) {
-    const search = $('#rdp-tree-search');
+    const search = rdpEl('#rdp-tree-search');
     if (search) {
       search.addEventListener('input', function (e) {
         rdpTree.search = e.target.value;
         renderRdpHostTree(selectedHostId);
       });
     }
-    const refresh = $('#rdp-tree-refresh');
+    const refresh = rdpEl('#rdp-tree-refresh');
     if (refresh) {
       refresh.addEventListener('click', async function () {
         try {
-          const results = await Promise.all([api('/hosts'), api('/groups')]);
-          rdpTree.hosts = (results[0].items || []).filter(function (h) { return (h.protocol || 'ssh') === 'rdp'; });
-          rdpTree.groups = results[1].items || [];
+          await reloadRdpTree();
           renderRdpHostTree(selectedHostId);
           toast('RDP 主机目录已刷新', 'info');
         } catch (err) {
@@ -5978,7 +6482,7 @@
         }
       });
     }
-    const tree = $('#rdp-tree');
+    const tree = rdpEl('#rdp-tree');
     if (tree) {
       tree.addEventListener('click', function (e) {
         const groupEl = e.target.closest('[data-rdp-tree-group]');
@@ -5997,12 +6501,34 @@
   }
 
   async function renderRdp(root, params) {
-    const hostId = params ? params.get('host') : '';
-    const results = await Promise.all([api('/hosts'), api('/groups')]);
-    rdpTree.hosts = (results[0].items || []).filter(function (h) { return (h.protocol || 'ssh') === 'rdp'; });
-    rdpTree.groups = results[1].items || [];
+    const requestedHostId = params ? (params.get('host') || '') : '';
+    const savedHostId = (rdpState.viewEl && rdpState.host) ? String(rdpState.host.id) : '';
+    const hostId = requestedHostId || savedHostId;
+
+    // 从其他页面返回远程桌面：沿用原视图与连接（画布、录像、输入绑定均保留）。
+    if (hostId && savedHostId && String(hostId) === savedHostId) {
+      const view = rdpState.viewEl;
+      root.innerHTML = '';
+      root.appendChild(view);
+      try {
+        await reloadRdpTree();
+      } catch (e) { /* 刷新目录失败时保留原目录与现有连接 */ }
+      const search = rdpEl('#rdp-tree-search');
+      if (search) search.value = rdpTree.search || '';
+      renderRdpHostTree(String(hostId));
+      if (rdpState.connected) {
+        requestAnimationFrame(function () {
+          if (currentPage !== 'rdp') return;
+          fitRdpCanvas();
+        });
+      }
+      return;
+    }
+
+    await reloadRdpTree();
 
     if (!hostId) {
+      disposeRdp('关闭远程桌面页面');
       root.innerHTML =
         '<div class="card terminal-card rdp-shell-card">' +
           '<div class="terminal-layout">' +
@@ -6024,11 +6550,12 @@
           '</div>' +
         '</div>';
       bindRdpSidebar('');
-      pageCleanup = function () { disposeRdp(); };
       return;
     }
 
     const host = await api('/hosts/' + hostId);
+    // 选择另一台主机或重新建立视图前，关闭当前远程桌面会话与录像。
+    disposeRdp('切换远程桌面主机');
     if ((host.protocol || 'ssh') !== 'rdp') {
       root.innerHTML =
         '<div class="card terminal-card rdp-shell-card">' +
@@ -6046,7 +6573,6 @@
           '</div>' +
         '</div>';
       bindRdpSidebar('');
-      pageCleanup = function () { disposeRdp(); };
       return;
     }
 
@@ -6089,18 +6615,19 @@
               '<div class="rdp-overlay" id="rdp-overlay" style="display:none"><span class="spinner"></span><span id="rdp-overlay-text">正在连接…</span></div>' +
             '</div>' +
             '<div class="rdp-foot">' +
-              '<span class="rdp-foot-item">' + I.info + '使用 Windows 账户与密码登录，连接经由平台 RDP 代理转发到目标主机</span>' +
+              '<span class="rdp-foot-item">' + I.info + '使用 Windows 账户与密码登录，连接经由平台 RDP 代理转发；支持本机与远程 Windows 双向同步纯文本剪贴板（需浏览器允许剪贴板权限）</span>' +
               '<span class="rdp-foot-item">画面自动适应窗口大小，调节分辨率时若当前会话不支持将自动重连生效</span>' +
             '</div>' +
           '</div>' +
         '</div>' +
       '</div>';
 
+    rdpState.viewEl = root.firstElementChild;
     bindRdpSidebar(hostId);
-    $('#rdp-connect').addEventListener('click', connectRdp);
-    $('#rdp-disconnect').addEventListener('click', disconnectRdp);
-    $('#rdp-files').addEventListener('click', openRdpFilesModal);
-    $('#rdp-resolution').addEventListener('change', function () {
+    rdpEl('#rdp-connect').addEventListener('click', connectRdp);
+    rdpEl('#rdp-disconnect').addEventListener('click', disconnectRdp);
+    rdpEl('#rdp-files').addEventListener('click', openRdpFilesModal);
+    rdpEl('#rdp-resolution').addEventListener('change', function () {
       const res = currentRdpResolution();
       try { localStorage.setItem(RDP_RES_STORAGE, rdpResValue(res)); } catch (e) { /* ignore */ }
       if (rdpState.connected && rdpState.session) applyRdpResolution(res);
@@ -6110,7 +6637,7 @@
     };
     window.addEventListener('resize', rdpState.resizeHandler);
     if (typeof ResizeObserver !== 'undefined') {
-      const stage = $('#rdp-stage');
+      const stage = rdpEl('#rdp-stage');
       if (stage) {
         rdpState.resizeObserver = new ResizeObserver(function () {
           if (rdpState.connected) fitRdpCanvas();
@@ -6118,7 +6645,6 @@
         rdpState.resizeObserver.observe(stage);
       }
     }
-    pageCleanup = function () { disposeRdp(); };
     // 从主机列表「桌面」或左侧目录点击主机进入时自动发起连接
     connectRdp();
   }
@@ -6142,6 +6668,7 @@
       api('/plugins/runs?page=1&page_size=20')
     ]);
     pluginState.plugins = results[0].items || [];
+    pluginNavPlugins = pluginState.plugins.filter(canUsePlugin);
     pluginState.hosts = (results[1].items || []).filter(function (h) { return (h.protocol || 'ssh') !== 'rdp'; });
     pluginState.groups = results[2].items || [];
     pluginState.runs = results[3].items || [];
@@ -6188,17 +6715,12 @@
     '</section>';
   }
 
-  function pluginCardHtml(p, admin, writable) {
+  function pluginCardHtml(p, admin) {
     const enabled = !!p.enabled;
     const actions = Array.isArray(p.actions) ? p.actions : [];
-    const canRun = enabled && writable && (p.type !== 'local' || admin);
-    const actionBtns = actions.map(function (a) {
-      return '<button type="button" class="btn ghost sm plugin-action-btn" data-plugin-run="' + p.id + '" data-action-id="' + esc(a.id) + '"' + (canRun ? '' : ' disabled') + ' title="' + esc(a.description || a.name) + '">' + I.play + esc(a.name) + '</button>';
-    }).join('');
-    let hint = '';
-    if (!enabled) hint = '<span class="plugin-disabled-hint">插件已停用，启用后可运行</span>';
-    else if (p.type === 'local' && writable && !admin) hint = '<span class="plugin-disabled-hint">本地插件仅管理员可运行</span>';
-    else if (!writable && enabled) hint = '<span class="plugin-disabled-hint">只读角色无法运行插件</span>';
+    const openBtn = enabled && canUsePlugin(p)
+      ? '<a class="btn primary sm plugin-page-link" href="#/' + esc(pluginPagePath(p)) + '">' + I.desktop + '打开功能页</a>'
+      : '<span class="plugin-disabled-hint">' + (enabled ? '本地插件仅管理员可运行' : '插件已停用，启用后可打开功能页') + '</span>';
     return '<article class="card plugin-card' + (enabled ? '' : ' disabled') + '">' +
       '<div class="plugin-card-head">' +
         '<div class="plugin-card-title">' +
@@ -6219,56 +6741,39 @@
           : '') +
       '</div>' +
       '<div class="plugin-card-desc">' + esc(p.description || '暂无描述') + '</div>' +
-      '<div class="plugin-card-actions">' +
-        (actions.length ? actionBtns : '<span class="muted">未定义动作</span>') + hint +
+      '<div class="plugin-card-foot plugin-card-foot-manage">' +
+        '<span class="mono muted">ID: ' + esc(p.key) + '</span>' +
+        '<span class="muted">' + actions.length + ' 个动作</span>' +
+        '<span class="spacer"></span>' + openBtn +
       '</div>' +
-      '<div class="plugin-card-foot"><span class="mono muted">ID: ' + esc(p.key) + '</span><span class="muted">' + actions.length + ' 个动作</span></div>' +
     '</article>';
   }
 
   function renderPluginsPage(root) {
     const admin = isAdmin();
-    const writable = canWrite();
     const plugins = pluginState.plugins;
-    const runsRows = pluginState.runs.map(function (r) {
-      return '<tr>' +
-        '<td><div class="cell-strong">' + esc(r.plugin_name) + '</div><div class="cell-sub">' + esc(r.action_name) + '</div></td>' +
-        '<td>' + execPill(r.status) + '</td>' +
-        '<td class="nowrap">' + r.success_count + ' / ' + r.host_count + '</td>' +
-        '<td>' + esc(r.operator || '—') + '</td>' +
-        '<td class="muted nowrap" title="' + esc(fmtTime(r.created_at)) + '">' + esc(timeAgo(r.created_at)) + '</td>' +
-        '<td class="muted nowrap">' + esc(pluginRunDuration(r)) + '</td>' +
-        '<td class="right"><button type="button" class="btn ghost sm" data-plugin-run-view="' + r.id + '">查看</button></td>' +
-      '</tr>';
-    }).join('');
     root.innerHTML =
       '<div class="toolbar plugin-toolbar">' +
         '<div class="plugin-intro">' +
           '<span class="plugin-intro-icon">' + I.puzzle + '</span>' +
-          '<div><div class="plugin-intro-title">插件中心</div><div class="muted">按需安装插件扩展平台能力：远程脚本在所选 SSH 主机执行，本地脚本在平台服务器执行</div></div>' +
+          '<div><div class="plugin-intro-title">插件中心</div><div class="muted">管理插件安装、升级、启停与卸载；插件安装后会出现在左侧「扩展」导航中，点击进入各自的功能页面</div></div>' +
         '</div>' +
         '<div class="spacer"></div>' +
         (admin
-          ? '<button class="btn ghost" id="plugin-help-btn">' + I.info + '插件格式说明</button>' +
+          ? '<button class="btn ghost" id="plugin-help-btn">' + I.info + '插件标准</button>' +
             '<button class="btn primary" id="plugin-upload-btn">' + I.upload + '上传插件</button>'
           : '') +
       '</div>' +
-      (pluginState.lastRun ? pluginRunResultHtml(pluginState.lastRun, true) : '') +
       (plugins.length
-        ? '<div class="plugin-grid">' + plugins.map(function (p) { return pluginCardHtml(p, admin, writable); }).join('') + '</div>'
-        : '<div class="card"><div class="card-body">' + emptyState('puzzle', '还没有安装插件', admin ? '点击右上角「上传插件」安装 .zip 插件包或 .json 清单，按需扩展平台能力' : '管理员尚未安装可用插件') + '</div></div>') +
-      '<section class="card plugin-history-card">' +
-        '<div class="card-head"><h3>最近运行记录</h3><span class="muted">共 ' + pluginState.runTotal + ' 条</span></div>' +
-        (pluginState.runs.length
-          ? '<div class="table-wrap"><table><thead><tr><th>插件 / 动作</th><th>状态</th><th>成功 / 目标</th><th>操作人</th><th>时间</th><th>耗时</th><th class="right">操作</th></tr></thead><tbody>' + runsRows + '</tbody></table></div>'
-          : emptyState('history', '暂无插件运行记录', '运行插件动作后会在这里显示历史记录')) +
-      '</section>';
+        ? '<div class="plugin-grid">' + plugins.map(function (p) { return pluginCardHtml(p, admin); }).join('') + '</div>'
+        : '<div class="card"><div class="card-body">' + emptyState('puzzle', '还没有安装插件', admin ? '点击右上角「上传插件」安装 .zip 插件包或 .json 清单，按需扩展平台能力' : '管理员尚未安装可用插件') + '</div></div>');
     bindPluginEvents();
   }
 
   async function renderPlugins(root) {
     pluginState.lastRun = null;
     await reloadPluginsData();
+    refreshPluginNavDom();
     renderPluginsPage(root);
   }
 
@@ -6280,13 +6785,6 @@
     const grid = $('.plugin-grid');
     if (grid) {
       grid.addEventListener('click', function (e) {
-        const runBtn = e.target.closest('[data-plugin-run]');
-        if (runBtn) {
-          const plugin = pluginState.plugins.find(function (p) { return String(p.id) === runBtn.dataset.pluginRun; });
-          const action = plugin && (plugin.actions || []).find(function (a) { return a.id === runBtn.dataset.actionId; });
-          if (plugin && action) openPluginRunModal(plugin, action);
-          return;
-        }
         const toggleBtn = e.target.closest('[data-plugin-toggle]');
         if (toggleBtn) {
           togglePlugin(Number(toggleBtn.dataset.pluginToggle), toggleBtn.dataset.enabled !== '1');
@@ -6296,13 +6794,6 @@
         if (delBtn) deletePlugin(Number(delBtn.dataset.pluginDelete));
       });
     }
-    const historyCard = $('.plugin-history-card');
-    if (historyCard) {
-      historyCard.addEventListener('click', function (e) {
-        const viewBtn = e.target.closest('[data-plugin-run-view]');
-        if (viewBtn) openPluginRunDetailModal(Number(viewBtn.dataset.pluginRunView));
-      });
-    }
   }
 
   async function togglePlugin(id, enable) {
@@ -6310,6 +6801,7 @@
       await api('/plugins/' + id, { method: 'PUT', body: { enabled: enable } });
       toast(enable ? '插件已启用' : '插件已停用');
       await reloadPluginsData();
+      refreshPluginNavDom();
       renderPluginsPage($('#content'));
     } catch (err) {
       toast((err && err.message) || '操作失败', 'error');
@@ -6329,6 +6821,7 @@
       await api('/plugins/' + id, { method: 'DELETE' });
       toast('插件已卸载');
       await reloadPluginsData();
+      refreshPluginNavDom();
       renderPluginsPage($('#content'));
     } catch (err) {
       toast((err && err.message) || '卸载失败', 'error');
@@ -6350,7 +6843,7 @@
     }
   }
 
-  async function openPluginRunModal(plugin, action) {
+  async function openPluginRunModal(plugin, action, onDone) {
     const isLocal = plugin.type === 'local';
     if (!canWrite()) { toast('只读角色无法运行插件', 'error'); return; }
     if (isLocal && !isAdmin()) { toast('仅管理员可运行本地插件', 'error'); return; }
@@ -6431,10 +6924,7 @@
           const run = await api('/plugins/' + plugin.id + '/run', { method: 'POST', body: payload });
           pluginState.lastRun = run;
           toast(run.status === 'success' ? '插件执行成功' : (run.status === 'partial' ? '插件部分执行成功' : '插件执行失败'), run.status === 'success' ? 'success' : (run.status === 'partial' ? 'info' : 'error'));
-          await reloadPluginsData();
-          renderPluginsPage($('#content'));
-          const content = $('#content');
-          if (content) content.scrollTop = 0;
+          if (typeof onDone === 'function') onDone(run);
           return true;
         } catch (err) {
           if (okBtn) { okBtn.disabled = false; okBtn.innerHTML = '开始执行'; }
@@ -6493,6 +6983,68 @@
     }
   }
 
+  function renderGenericPluginPage(root, plugin) {
+    const actions = Array.isArray(plugin.actions) ? plugin.actions : [];
+    const canRun = canWrite() && (plugin.type !== 'local' || isAdmin());
+    const actionCards = actions.map(function (action) {
+      const fieldCount = (action.fields || []).length;
+      return '<article class="card plugin-generic-card">' +
+        '<div class="plugin-generic-card-main">' +
+          '<div class="plugin-generic-title">' + esc(action.name) + '</div>' +
+          '<div class="muted plugin-generic-desc">' + esc(action.description || '运行此插件动作') + '</div>' +
+          '<div class="plugin-generic-meta"><span class="tag">超时 ' + (action.timeout_seconds || 60) + ' 秒</span><span class="tag">' + fieldCount + ' 个参数</span></div>' +
+        '</div>' +
+        '<button type="button" class="btn primary sm" data-plugin-page-action="' + esc(action.id) + '"' + (canRun ? '' : ' disabled') + '>' + I.play + '运行</button>' +
+      '</article>';
+    }).join('');
+    let hint = '';
+    if (!canWrite()) hint = '当前角色为只读成员，无法运行插件动作';
+    else if (plugin.type === 'local' && !isAdmin()) hint = '本地插件仅管理员可运行';
+    root.innerHTML =
+      '<div class="plugin-generic-page">' +
+        '<div class="card plugin-generic-head">' +
+          '<span class="plugin-card-icon ' + (plugin.type === 'local' ? 'local' : 'remote') + '">' + (I[plugin.icon] || I.puzzle) + '</span>' +
+          '<div class="plugin-generic-headmain">' +
+            '<div class="plugin-generic-name">' + esc(pluginPageTitle(plugin)) + (plugin.version ? ' <span class="plugin-version">v' + esc(plugin.version) + '</span>' : '') + '</div>' +
+            '<div class="muted">' + esc(plugin.description || '') + '</div>' +
+            '<div class="plugin-generic-meta"><span class="tag ' + (plugin.type === 'local' ? 'tag-green' : 'tag-indigo') + '">' + esc(plugin.type_label || (plugin.type === 'local' ? '平台本地脚本' : '远程主机脚本')) + '</span>' +
+              (plugin.author ? '<span class="muted">' + esc(plugin.author) + '</span>' : '') + '</div>' +
+          '</div>' +
+        '</div>' +
+        (hint ? '<div class="plugin-generic-hint">' + I.info + '<span>' + esc(hint) + '</span></div>' : '') +
+        '<div class="plugin-generic-grid">' + (actionCards || emptyState('puzzle', '插件未定义动作', '')) + '</div>' +
+        '<div id="plugin-page-result"></div>' +
+      '</div>';
+    root.querySelectorAll('[data-plugin-page-action]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        const action = actions.find(function (item) { return item.id === btn.dataset.pluginPageAction; });
+        if (!action) return;
+        openPluginRunModal(plugin, action, function (run) {
+          const box = document.getElementById('plugin-page-result');
+          if (box) {
+            box.innerHTML = pluginRunResultHtml(run, true);
+            if (box.scrollIntoView) box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+          }
+        });
+      });
+    });
+  }
+
+  async function renderPluginPage(root, plugin) {
+    if (plugin.ui && plugin.ui.entry) {
+      try {
+        const data = await api('/plugins/' + plugin.id + '/ui');
+        root.innerHTML = '<div class="plugin-page-shell"><iframe id="plugin-page-frame" class="plugin-page-frame" title="' + esc(pluginPageTitle(plugin)) + '"></iframe></div>';
+        const frame = $('#plugin-page-frame');
+        if (frame) frame.srcdoc = data.html || '';
+        return;
+      } catch (err) {
+        toast((err && err.message) || '加载插件管理页面失败', 'error');
+      }
+    }
+    renderGenericPluginPage(root, plugin);
+  }
+
   function showPluginUploadModal() {
     if (!isAdmin()) return;
     const body =
@@ -6506,7 +7058,7 @@
           '<div class="plugin-upload-file" id="plugin-upload-file">尚未选择文件</div>' +
         '</div>' +
         '<div class="plugin-upload-hint">' + I.info +
-          '<div>安装或升级会按清单中的 <code class="inline-code">id</code> 覆盖同名插件；上传后默认启用，可在插件卡片中停用或卸载。本地脚本插件会以平台服务进程身份在服务器上运行，请确认插件来源可信。</div>' +
+          '<div>安装或升级会按清单中的 <code class="inline-code">id</code> 覆盖同名插件；上传后默认启用并自动在左侧「扩展」导航生成功能入口，可在插件卡片中停用或卸载。本地脚本插件会以平台服务进程身份在服务器上运行，请确认插件来源可信。</div>' +
         '</div>' +
       '</form>';
     const modal = openModal({
@@ -6532,6 +7084,7 @@
         if (!res.ok) throw new Error(data.error || ('上传失败（HTTP ' + res.status + '）'));
         toast('插件「' + (data.name || '') + '」已安装');
         await reloadPluginsData();
+        refreshPluginNavDom();
         renderPluginsPage($('#content'));
         return true;
       }
@@ -6587,29 +7140,41 @@
       ]
     }, null, 2);
     openModal({
-      title: '插件格式说明',
+      title: 'OpsDeck 插件标准 v1.1',
       hideOk: true,
       cancelText: '关闭',
       xwide: true,
       body: '<div class="plugin-help">' +
         '<div class="plugin-help-section">' +
+          '<h4>清单基本要求</h4>' +
+          '<p>清单为单个 JSON 对象，字段名区分大小写。<code class="inline-code">id</code>、<code class="inline-code">name</code>、<code class="inline-code">version</code>、<code class="inline-code">type</code>、<code class="inline-code">actions</code> 为必填；<code class="inline-code">version</code> 必须符合 SemVer 2.0.0（如 <code class="inline-code">1.0.0</code>），<code class="inline-code">type</code> 必须显式填写 <code class="inline-code">remote</code> 或 <code class="inline-code">local</code>。出现未知字段、字段类型错误或多余内容将被拒绝安装。</p>' +
+          '<p>插件 <code class="inline-code">id</code> 必须以小写字母开头，仅含小写字母、数字、<code class="inline-code">-</code>、<code class="inline-code">_</code>，长度 2-49；同一 id 再次上传视为升级。动作 id 以字母或数字开头，仅含字母、数字、<code class="inline-code">-</code>、<code class="inline-code">_</code>，长度 1-49 且在同一插件内唯一；单个插件 1-20 个动作。</p>' +
+          '<p>参数 <code class="inline-code">key</code> 必须是小写 snake_case（小写字母开头，仅含小写字母、数字、下划线，长度 1-32），每个动作最多 20 个参数。参数类型仅支持 <code class="inline-code">text</code> / <code class="inline-code">select</code>；<code class="inline-code">select</code> 必须提供 1-100 个 <code class="inline-code">options</code>，默认值必须属于选项之一。超时 <code class="inline-code">timeout_seconds</code> 为 1-300 秒的整数，默认 60 秒。</p>' +
+          '<p><code class="inline-code">description</code>（≤500 字符）、<code class="inline-code">author</code>（≤64 字符）、<code class="inline-code">icon</code>（平台内置图标名，默认 puzzle）、<code class="inline-code">ui</code> 为可选字段。完整规则见项目 <code class="inline-code">docs/PLUGIN_STANDARD.md</code> 与 <code class="inline-code">docs/plugin.schema.json</code>。</p>' +
+        '</div>' +
+        '<div class="plugin-help-section">' +
+          '<h4>插件功能页（ui）</h4>' +
+          '<p>插件中心只负责安装、升级、启停、卸载。已启用的插件会自动显示在左侧「扩展」导航并拥有功能页：提供 <code class="inline-code">ui.entry</code> 时使用插件自带单文件 HTML 管理页面（ZIP 内必须存在，如 <code class="inline-code">ui/index.html</code>，≤2 MiB），否则平台自动生成通用动作页。自定义页面可内联 CSS/JS，并通过 <code class="inline-code">window.parent.OpsDeckPlugins.runAction(pluginId, actionId, params)</code> 调用本插件动作；纯 .json 清单不能提供 ui 页面。</p>' +
+        '</div>' +
+        '<div class="plugin-help-section">' +
           '<h4>远程插件（type: remote）</h4>' +
-          '<p>动作定义 <code class="inline-code">command</code>，在所选 SSH 主机上执行（自动走跳板路由，RDP 主机不可选）。命令中使用 <code class="inline-code">{{参数key}}</code> 引用输入参数，平台会自动做 Shell 转义，无需自行加引号；超时时间 1-300 秒。</p>' +
+          '<p>动作必须定义 <code class="inline-code">command</code>，禁止定义 <code class="inline-code">entry</code> / <code class="inline-code">args</code>。在所选 SSH 主机上执行（自动走跳板路由，RDP 主机不可选）；单次 1-100 台主机、16 并发，超时时长由动作定义。命令中使用 <code class="inline-code">{{参数key}}</code> 引用已声明参数，平台自动做 POSIX Shell 单引号转义，<strong>不要自行加引号</strong>；引用未声明参数会被拒绝。单主机输出最多保留 100 KiB。</p>' +
           '<pre class="plugin-code">' + esc(remoteSample) + '</pre>' +
-          '<p>仅需远程动作时可直接上传上述 <code class="inline-code">.json</code> 清单，或打包为 ZIP（根目录放 <code class="inline-code">plugin.json</code>）。</p>' +
+          '<p>仅需远程动作时可直接上传上述 <code class="inline-code">.json</code> 清单，或打包为 ZIP（推荐根目录放 <code class="inline-code">plugin.json</code>，也支持单个顶层目录）。</p>' +
         '</div>' +
         '<div class="plugin-help-section">' +
           '<h4>本地脚本插件（type: local）</h4>' +
-          '<p>将清单与入口脚本 / 二进制打包为 <code class="inline-code">.zip</code> 上传（入口需在包内，如 <code class="inline-code">bin/check.sh</code>，需带 shebang）。平台以参数形式执行入口文件，不经过 Shell；参数通过 <code class="inline-code">args</code> 传入，同时提供环境变量 <code class="inline-code">PLUGIN_PARAMS</code>（JSON）、<code class="inline-code">PLUGIN_PARAM_&lt;KEY&gt;</code> 以及标准输入 JSON。仅管理员可执行本地插件。</p>' +
+          '<p>必须定义 <code class="inline-code">entry</code>（包内相对路径，不能是清单文件），禁止定义 <code class="inline-code">command</code>；可选 <code class="inline-code">args</code>（最多 20 项，每项 ≤1000 字符）。只能以 ZIP 上传，入口必须真实存在于包内，脚本需带 shebang 或为平台可执行二进制。平台直接执行入口文件，不经过 Shell，每个 args 元素作为一个独立参数；占位符按原值替换。参数 JSON 通过标准输入传入，同时提供 <code class="inline-code">PLUGIN_ID</code>、<code class="inline-code">PLUGIN_ACTION</code>、<code class="inline-code">PLUGIN_DIR</code>、<code class="inline-code">PLUGIN_PARAMS</code>（JSON）、<code class="inline-code">PLUGIN_PARAM_&lt;KEY&gt;</code>（参数名转大写）。仅管理员可执行本地插件，输出最多保留 256 KiB。</p>' +
           '<pre class="plugin-code">' + esc(localSample) + '</pre>' +
         '</div>' +
         '<div class="plugin-help-section">' +
-          '<h4>插件包约定</h4>' +
+          '<h4>插件包与运行约定</h4>' +
           '<ul>' +
-            '<li>插件 <code class="inline-code">id</code>：小写字母开头，仅含小写字母、数字、<code class="inline-code">-</code>、<code class="inline-code">_</code>，长度 2-49；同 id 上传即升级。</li>' +
-            '<li>动作 <code class="inline-code">id</code> 唯一；参数 <code class="inline-code">key</code> 仅支持字母、数字、下划线；下拉参数使用 <code class="inline-code">type: "select"</code> 与 <code class="inline-code">options</code>。</li>' +
-            '<li>ZIP 不允许符号链接与路径穿越；最多 200 个文件、解压后不超过 50 MiB；插件文件保存在数据目录的 <code class="inline-code">plugins/&lt;id&gt;/</code> 下。</li>' +
-            '<li>远程插件动作运行结果按主机展示，历史记录保存在「最近运行记录」中；本地插件同样记录输出与退出码。</li>' +
+            '<li>上传最大 20 MiB；ZIP 不允许符号链接、绝对路径、路径穿越或重复路径；安装文件（含清单）最多 200 个、解压后总计不超过 50 MiB、清单不超过 512 KiB。插件安装到 <code class="inline-code">OPS_PLUGIN_DIR/&lt;id&gt;/</code>。</li>' +
+            '<li>纯 <code class="inline-code">.json</code> 仅支持 remote 插件；local 插件必须使用 ZIP 并包含入口文件。</li>' +
+            '<li>新安装默认启用；同 id 升级保留启用状态与历史记录；卸载删除插件文件、记录与运行历史。停用插件不可运行，非管理员不可见。</li>' +
+            '<li>权限：仅 admin 可上传 / 升级、启停、卸载；remote 动作 admin / operator 可运行，local 动作仅 admin 可运行。安装、升级、启停、卸载、运行均写审计日志。</li>' +
+            '<li>运行记录会保存最终参数与输出（远程输出上限 100 KiB / 主机，本地输出上限 256 KiB），整体状态为 success / partial / failed；不要在插件参数或输出中传递密码、密钥等敏感信息。</li>' +
           '</ul>' +
         '</div>' +
       '</div>'
@@ -6628,11 +7193,32 @@
     deploy: { title: '一键部署', sub: '通过可复用模板在主机上按步骤一键执行部署', nav: 'deploy', render: renderDeploy },
     exec: { title: '批量执行', sub: '选择多台主机并发执行 Shell 命令', nav: 'exec', render: renderExec },
     cron: { title: '定时任务', sub: '按 Cron 表达式周期性执行命令', nav: 'cron', render: renderCron },
-    plugins: { title: '插件中心', sub: '按需安装插件，扩展平台运维能力', nav: 'plugins', render: renderPlugins },
+    plugins: { title: '插件中心', sub: '安装、升级、启停与卸载插件；已安装插件的功能入口显示在左侧「扩展」', nav: 'plugins', render: renderPlugins },
     records: { title: '操作记录', sub: '记录 Web 终端命令与返回内容、RDP 远程桌面会话与画面录像', nav: 'records', render: renderRecords },
     audits: { title: '审计日志', sub: '记录登录与关键操作，便于追溯', nav: 'audits', render: renderAudits },
     users: { title: '用户管理', sub: '管理平台账号与角色权限', nav: 'users', render: renderUsers, adminOnly: true },
     settings: { title: '系统设置', sub: '配置平台运行参数', nav: 'settings', render: renderSettings, adminOnly: true }
+  };
+
+  // 提供给插件自带页面（HTML srcdoc iframe）调用插件动作的受控桥接。
+  window.OpsDeckPlugins = {
+    version: 1,
+    runAction: function (pluginKey, actionId, params) {
+      const plugin = pluginNavPlugins.find(function (p) { return p.key === pluginKey; }) ||
+        pluginState.plugins.find(function (p) { return p.key === pluginKey && canUsePlugin(p); });
+      if (!plugin) return Promise.reject(new Error('插件不存在或已停用'));
+      return api('/plugins/' + plugin.id + '/run', {
+        method: 'POST',
+        body: { action_id: actionId, params: params || {} }
+      });
+    },
+    refreshPlugins: async function () {
+      await loadPluginNavPlugins();
+      refreshPluginNavDom();
+    },
+    toast: function (message, type) {
+      toast(message, type || 'info');
+    }
   };
 
   async function boot() {
@@ -6642,6 +7228,7 @@
         const me = await api('/auth/me');
         state.user = me;
         saveAuth();
+        await loadPluginNavPlugins();
         renderShell();
         await onHash();
         return;
