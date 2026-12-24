@@ -8,6 +8,10 @@
 - [部署文档](docs/DEPLOYMENT.md)：systemd / Docker / Docker Compose 部署、HTTPS 反向代理、备份恢复、RDP 注意事项与故障排查
 - [插件标准 v1.1](docs/PLUGIN_STANDARD.md)：插件清单字段、ZIP 包结构、`ui` 管理页面与宿主桥接、远程 / 本地动作执行协议、输出限制、权限与安全要求（附 [JSON Schema](docs/plugin.schema.json)）
 
+## 界面截图
+
+![ESXi 管理插件 · 快照管理器（脱敏示例数据）](docs/screenshots/esxi-snapshot-manager.png)
+
 ## 功能特性
 
 | 模块 | 说明 |

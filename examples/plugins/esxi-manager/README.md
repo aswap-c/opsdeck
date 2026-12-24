@@ -1,6 +1,8 @@
 # ESXi 管理插件（`esxi-manager`）
 
-符合 [OpsDeck 插件标准 v1.1](../../../docs/PLUGIN_STANDARD.md) 的 `local` 插件，通过 HTTPS vSphere SOAP API 接入并管理单台 VMware ESXi 主机。只依赖 Python 3 标准库，不需要在平台安装 `pyvmomi`、`govc` 等组件。
+符合 [OpsDeck 插件标准 v1.1](../../../docs/PLUGIN_STANDARD.md) 的 `local` 插件，通过 HTTPS vSphere SOAP API 接入并管理一台或多台独立 VMware ESXi 主机。只依赖 Python 3 标准库，不需要在平台安装 `pyvmomi`、`govc` 等组件。
+
+![ESXi 快照管理器（脱敏示例数据）](../../../docs/screenshots/esxi-snapshot-manager.png)
 
 ## 功能页面
 
