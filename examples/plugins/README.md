@@ -30,4 +30,4 @@ zip -r ../local-demo.zip plugin.json bin
 
 ## ESXi 管理插件
 
-`esxi-manager/` 是一个完整的本地插件示例，通过 HTTPS vSphere SOAP API 管理一台或多台独立 ESXi 主机：主机概览、ESXi Host Client 风格的虚拟机主从状态页（左侧清单、右侧状态与硬件详情）、电源管理、创建 / 克隆 / 注册 / 注销 / 删除虚拟机、修改名称与 CPU / 内存 / 备注、快照管理和数据存储概览。它通过清单 `ui` 声明自带单文件管理页面 `ui/index.html`，安装启用后显示在左侧「扩展 → ESXi 管理」，而不是在插件中心执行动作。它只依赖 Python 3 标准库，包含离线单元测试与配置工具；连接凭据保存在独立的 `0600` 本地配置文件（`data/plugin-config/esxi-manager.json`），不进入清单、插件包或运行参数。配置、打包与安全说明见 [esxi-manager/README.md](esxi-manager/README.md)。
+`esxi-manager/` 是一个完整的本地插件示例，通过 HTTPS vSphere SOAP API 管理一台或多台独立 ESXi 主机：主机概览、ESXi Host Client 风格的虚拟机主从状态页（左侧清单、右侧状态与硬件详情）、电源管理、创建 / 克隆 / 注册 / 注销 / 删除虚拟机、修改名称与 CPU / 内存 / 备注、快照管理和数据存储概览。它通过清单 `ui` 声明自带单文件管理页面 `ui/index.html`，安装启用后显示在左侧「ESXi 管理」目录的「管理页面」入口，而不是在插件中心执行动作。它只依赖 Python 3 标准库，包含离线单元测试与配置工具；连接凭据保存在独立的 `0600` 本地配置文件（`data/plugin-config/esxi-manager.json`），不进入清单、插件包或运行参数。配置、打包与安全说明见 [esxi-manager/README.md](esxi-manager/README.md)。

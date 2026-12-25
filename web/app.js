@@ -419,10 +419,8 @@
       { key: 'exec', label: '批量执行', icon: 'play' },
       { key: 'cron', label: '定时任务', icon: 'clock' }
     ] },
-    { label: '扩展', items: [
-      { key: 'plugins', label: '插件中心', icon: 'puzzle' }
-    ] },
     { label: '系统', items: [
+      { key: 'plugins', label: '插件中心', icon: 'puzzle' },
       { key: 'records', label: '操作记录', icon: 'history' },
       { key: 'audits', label: '审计日志', icon: 'list' },
       { key: 'users', label: '用户管理', icon: 'users', adminOnly: true },
@@ -451,17 +449,22 @@
     const groups = NAV_GROUPS.map(function (group) {
       return { label: group.label, items: group.items.slice() };
     });
-    const ext = groups.find(function (group) { return group.label === '扩展'; });
-    if (ext) {
-      pluginNavPlugins.filter(canUsePlugin).forEach(function (p) {
-        ext.items.push({
+    const pluginGroups = pluginNavPlugins.filter(canUsePlugin).map(function (p) {
+      const directoryLabel = p.name || pluginPageTitle(p) || p.key;
+      let pageLabel = pluginPageTitle(p);
+      if (!pageLabel || pageLabel === directoryLabel) pageLabel = '管理页面';
+      return {
+        label: directoryLabel,
+        items: [{
           key: 'plugin:' + p.key,
-          label: pluginPageTitle(p),
+          label: pageLabel,
           icon: (p.ui && p.ui.icon) || p.icon || 'puzzle',
           href: '#/' + pluginPagePath(p)
-        });
-      });
-    }
+        }]
+      };
+    });
+    const systemIndex = groups.findIndex(function (group) { return group.label === '系统'; });
+    groups.splice(systemIndex < 0 ? groups.length : systemIndex, 0, ...pluginGroups);
     return groups.map(function (group) {
       const items = group.items.filter(function (it) {
         if (it.adminOnly && !isAdmin()) return false;
@@ -6756,7 +6759,7 @@
       '<div class="toolbar plugin-toolbar">' +
         '<div class="plugin-intro">' +
           '<span class="plugin-intro-icon">' + I.puzzle + '</span>' +
-          '<div><div class="plugin-intro-title">插件中心</div><div class="muted">管理插件安装、升级、启停与卸载；插件安装后会出现在左侧「扩展」导航中，点击进入各自的功能页面</div></div>' +
+          '<div><div class="plugin-intro-title">插件中心</div><div class="muted">管理插件安装、升级、启停与卸载；启用插件后，左侧会按插件生成独立目录与功能入口</div></div>' +
         '</div>' +
         '<div class="spacer"></div>' +
         (admin
@@ -7058,7 +7061,7 @@
           '<div class="plugin-upload-file" id="plugin-upload-file">尚未选择文件</div>' +
         '</div>' +
         '<div class="plugin-upload-hint">' + I.info +
-          '<div>安装或升级会按清单中的 <code class="inline-code">id</code> 覆盖同名插件；上传后默认启用并自动在左侧「扩展」导航生成功能入口，可在插件卡片中停用或卸载。本地脚本插件会以平台服务进程身份在服务器上运行，请确认插件来源可信。</div>' +
+          '<div>安装或升级会按清单中的 <code class="inline-code">id</code> 覆盖同名插件；上传后默认启用并在左侧按插件生成独立目录与功能入口，可在插件卡片中停用或卸载。本地脚本插件会以平台服务进程身份在服务器上运行，请确认插件来源可信。</div>' +
         '</div>' +
       '</form>';
     const modal = openModal({
@@ -7154,7 +7157,7 @@
         '</div>' +
         '<div class="plugin-help-section">' +
           '<h4>插件功能页（ui）</h4>' +
-          '<p>插件中心只负责安装、升级、启停、卸载。已启用的插件会自动显示在左侧「扩展」导航并拥有功能页：提供 <code class="inline-code">ui.entry</code> 时使用插件自带单文件 HTML 管理页面（ZIP 内必须存在，如 <code class="inline-code">ui/index.html</code>，≤2 MiB），否则平台自动生成通用动作页。自定义页面可内联 CSS/JS，并通过 <code class="inline-code">window.parent.OpsDeckPlugins.runAction(pluginId, actionId, params)</code> 调用本插件动作；纯 .json 清单不能提供 ui 页面。</p>' +
+          '<p>插件中心只负责安装、升级、启停、卸载。已启用的插件会在左侧按插件名生成独立目录并拥有功能页：提供 <code class="inline-code">ui.entry</code> 时使用插件自带单文件 HTML 管理页面（ZIP 内必须存在，如 <code class="inline-code">ui/index.html</code>，≤2 MiB），否则平台自动生成通用动作页。自定义页面可内联 CSS/JS，并通过 <code class="inline-code">window.parent.OpsDeckPlugins.runAction(pluginId, actionId, params)</code> 调用本插件动作；纯 .json 清单不能提供 ui 页面。</p>' +
         '</div>' +
         '<div class="plugin-help-section">' +
           '<h4>远程插件（type: remote）</h4>' +
@@ -7193,7 +7196,7 @@
     deploy: { title: '一键部署', sub: '通过可复用模板在主机上按步骤一键执行部署', nav: 'deploy', render: renderDeploy },
     exec: { title: '批量执行', sub: '选择多台主机并发执行 Shell 命令', nav: 'exec', render: renderExec },
     cron: { title: '定时任务', sub: '按 Cron 表达式周期性执行命令', nav: 'cron', render: renderCron },
-    plugins: { title: '插件中心', sub: '安装、升级、启停与卸载插件；已安装插件的功能入口显示在左侧「扩展」', nav: 'plugins', render: renderPlugins },
+    plugins: { title: '插件中心', sub: '安装、升级、启停与卸载插件；插件功能入口按插件名显示在左侧独立目录', nav: 'plugins', render: renderPlugins },
     records: { title: '操作记录', sub: '记录 Web 终端命令与返回内容、RDP 远程桌面会话与画面录像', nav: 'records', render: renderRecords },
     audits: { title: '审计日志', sub: '记录登录与关键操作，便于追溯', nav: 'audits', render: renderAudits },
     users: { title: '用户管理', sub: '管理平台账号与角色权限', nav: 'users', render: renderUsers, adminOnly: true },
