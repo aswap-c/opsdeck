@@ -541,7 +541,8 @@
                 <select class="vm-ops-select" id="vm-ops-select" title="更多虚拟机操作" aria-label="更多虚拟机操作">
                   <option value="">更多操作</option>
                   <option value="ops-power">电源管理</option>
-                  <option value="ops-provision">创建 / 克隆</option>
+                  <option value="ops-provision">创建虚拟机</option>
+                  <option value="ops-clone">克隆虚拟机</option>
                   <option value="ops-edit">编辑配置</option>
                   <option value="ops-unregister">从清单移除</option>
                   <option value="ops-delete">彻底删除</option>
@@ -612,9 +613,9 @@
             <pre class="output" id="power-confirm-output"></pre>
           </section>
           <section class="ops-pane" id="ops-provision">
-        <h2 class="panel-title">创建 / 克隆虚拟机</h2>
-        <p class="panel-sub">创建空白虚拟机或从已关机的虚拟机克隆新虚拟机。</p>
-        <div class="notice">创建为空白虚拟机，不自动安装系统；克隆源必须关机。</div>
+        <h2 class="panel-title">创建虚拟机</h2>
+        <p class="panel-sub">创建空白虚拟机并配置初始硬件。</p>
+        <div class="notice">创建为空白虚拟机，不自动安装系统。</div>
         <div class="form-section first">
           <h3>创建虚拟机</h3>
           <p class="section-hint">系统选项从当前 ESXi 加载；创建后为空白虚拟机。</p>
@@ -634,9 +635,12 @@
           </form>
           <pre class="output" id="create-output">填写配置并执行「创建虚拟机」。</pre>
         </div>
-        <div class="form-section">
-          <h3>克隆虚拟机</h3>
-          <p class="section-hint">源虚拟机必须关机；数据存储留空则与源相同。</p>
+      </section>
+          <section class="ops-pane" id="ops-clone">
+        <h2 class="panel-title">克隆虚拟机</h2>
+        <p class="panel-sub">为当前虚拟机创建完整副本。</p>
+        <div class="notice">源虚拟机必须处于关机状态；克隆会复制虚拟磁盘，请确认目标数据存储容量充足。</div>
+        <div class="form-section first">
           <form class="form-grid" id="clone-form" autocomplete="off">
             <div class="field"><label for="clone-source">源虚拟机名称<span class="required">*</span></label><input id="clone-source" list="vm-names" required placeholder="必须先关机，例如 my-vm"></div>
             <div class="field"><label for="clone-new-name">新虚拟机名称<span class="required">*</span></label><input id="clone-new-name" required placeholder="新虚拟机名称"></div>
@@ -645,7 +649,7 @@
             <div class="field"><label for="clone-confirm">确认执行</label><select id="clone-confirm"><option value="否">否</option><option value="是">是</option></select></div>
             <div class="form-actions"><button type="submit" class="btn primary run-btn" id="clone-submit">克隆虚拟机</button></div>
           </form>
-          <pre class="output" id="clone-output">选择已关机的源虚拟机并执行克隆。</pre>
+          <pre class="output" id="clone-output">源虚拟机必须关机；填写新名称并选择「确认执行 → 是」。</pre>
         </div>
       </section>
           <section class="ops-pane" id="ops-edit">
@@ -1786,6 +1790,10 @@
         var deleteTitle = '';
         if (d.power_state === 'poweredOn') deleteTitle = '开机状态下不能删除，请先关闭虚拟机';
         else if (deleteDisabled) deleteTitle = '请先关闭虚拟机（挂起状态需先恢复并关机）';
+        var cloneDisabled = d.power_state !== 'poweredOff';
+        var cloneTitle = '';
+        if (d.power_state === 'poweredOn') cloneTitle = '开机状态下不能克隆，请先关闭虚拟机';
+        else if (cloneDisabled) cloneTitle = '请先关闭虚拟机（挂起状态需先恢复并关机）';
         var powerSelect = '<select class="vm-power-select" id="vm-power-select" title="电源操作" aria-label="电源操作">' +
           '<option value="" selected disabled hidden>电源</option>' +
           ['开机', '关机', '强制断电', '重启', '强制重启', '挂起'].map(function (op) {
@@ -1794,6 +1802,8 @@
         var actions = [
           powerSelect,
           '<button type="button" class="btn" data-vm-goto="edit">编辑</button>',
+          '<button type="button" class="btn" data-vm-goto="clone"' + (cloneDisabled ? ' disabled' : '') +
+            (cloneTitle ? ' title="' + escHtml(cloneTitle) + '"' : '') + '>克隆</button>',
           '<button type="button" class="btn" data-vm-goto="snapshots">快照</button>',
           '<button type="button" class="btn" data-vm-goto="delete"' + (deleteDisabled ? ' disabled' : '') +
             (deleteTitle ? ' title="' + escHtml(deleteTitle) + '"' : '') + '>删除</button>'
@@ -1936,7 +1946,7 @@
         }, 0);
       }
       function goVmRelatedTab(tab) {
-        var map = { power: 'ops-power', snapshots: 'ops-snapshots', edit: 'ops-edit', delete: 'ops-delete', manage: 'ops-edit', ops: 'ops-power', provision: 'ops-provision', register: 'ops-register' };
+        var map = { power: 'ops-power', snapshots: 'ops-snapshots', edit: 'ops-edit', clone: 'ops-clone', delete: 'ops-delete', manage: 'ops-edit', ops: 'ops-power', provision: 'ops-provision', register: 'ops-register' };
         openVmOps(map[tab] || 'ops-power');
       }
       function openVmPowerOperation(operation) {
@@ -2391,7 +2401,8 @@
         var titles = {
           'ops-power': '电源管理',
           'ops-power-confirm': '确认电源操作',
-          'ops-provision': '创建 / 克隆',
+          'ops-provision': '创建虚拟机',
+          'ops-clone': '克隆虚拟机',
           'ops-edit': '编辑配置',
           'ops-unregister': '从清单移除',
           'ops-delete': '彻底删除',
@@ -2401,7 +2412,7 @@
         $('#vm-ops-title').textContent = titles[selectedPane] || '虚拟机操作';
         var target = $('#vm-ops-target');
         if (target) {
-          var hasVmContext = ['ops-power', 'ops-power-confirm', 'ops-edit', 'ops-unregister', 'ops-delete', 'ops-snapshots'].indexOf(selectedPane) >= 0;
+          var hasVmContext = ['ops-power', 'ops-power-confirm', 'ops-edit', 'ops-clone', 'ops-unregister', 'ops-delete', 'ops-snapshots'].indexOf(selectedPane) >= 0;
           var detailLabel = state.vmDetail && state.vmDetail.name === state.selectedVmName ? state.vmDetail.power_label : '';
           if (!detailLabel) {
             var current = state.vms.filter(function (vm) { return vm.name === state.selectedVmName; })[0];
@@ -2424,6 +2435,16 @@
         ensureGuestOsOptions();
         if (state.overviewText) populateProvisionHints(state.overviewText);
         if (selectedPane === 'ops-edit') renderEditSettings();
+        if (selectedPane === 'ops-clone') {
+          ['clone-new-name', 'clone-datastore'].forEach(function (id) {
+            var input = $('#' + id);
+            if (input) input.value = '';
+          });
+          var clonePower = $('#clone-power');
+          if (clonePower) clonePower.value = '否';
+          var cloneConfirm = $('#clone-confirm');
+          if (cloneConfirm) cloneConfirm.value = '否';
+        }
         hideSnapshotEditor();
         if (selectedPane === 'ops-snapshots') {
           state.snapshotData = null;
