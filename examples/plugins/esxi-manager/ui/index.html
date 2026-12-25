@@ -49,6 +49,7 @@
     .host-admin-link[hidden] { display: none !important; }
     .host-manage-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
     .host-manage-head .panel-sub { margin-bottom: 0; }
+    .host-manage-head-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; justify-content: flex-end; }
     .host-manage-count { margin: 12px 0 10px; color: var(--text-3); font-size: 12.5px; }
     .host-manage-list { display: grid; gap: 10px; }
     .host-manage-card {
@@ -104,6 +105,7 @@
       background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
       margin-bottom: 13px;
     }
+    .tabs[hidden], .stats[hidden] { display: none !important; }
     .tab-btn {
       border: none; background: transparent; color: var(--text-2);
       font: inherit; font-weight: 600; font-size: 13px;
@@ -569,6 +571,7 @@
         <label for="host-select">当前 ESXi 主机</label>
         <select id="host-select" title="切换 ESXi 主机" disabled></select>
       </div>
+      <button type="button" class="btn host-admin-link" id="host-manage-btn" title="管理已配置的 ESXi 主机">管理主机</button>
       <a class="btn host-admin-link" id="host-admin-login" target="_blank" rel="noopener noreferrer" title="在新窗口打开当前 ESXi Host Client 登录页" hidden>后台登录</a>
       <div class="status-pill" id="status-pill"><span class="dot"></span><span id="status-text">就绪</span></div>
     </header>
@@ -583,7 +586,6 @@
     <nav class="tabs" aria-label="ESXi 管理功能">
       <button type="button" class="tab-btn active" data-tab="overview">主机概览</button>
       <button type="button" class="tab-btn" data-tab="vms">虚拟机</button>
-      <button type="button" class="tab-btn" data-tab="hosts">主机管理</button>
     </nav>
 
     <main>
@@ -655,7 +657,10 @@
             <h2 class="panel-title">主机管理</h2>
             <p class="panel-sub">集中管理已配置的 ESXi 主机；可新增、编辑、删除、设为默认或进入某台主机的主机概览和虚拟机。</p>
           </div>
-          <button type="button" class="btn primary host-add-btn" id="host-add-btn" title="添加一台 ESXi 主机到本地受保护配置" disabled>＋ 添加主机</button>
+          <div class="host-manage-head-actions">
+            <button type="button" class="btn" id="host-manage-back">← 返回主机</button>
+            <button type="button" class="btn primary host-add-btn" id="host-add-btn" title="添加一台 ESXi 主机到本地受保护配置" disabled>＋ 添加主机</button>
+          </div>
         </div>
         <div class="host-manage-count" id="host-manage-count"></div>
         <div class="host-manage-list" id="host-manage-list"></div>
@@ -969,7 +974,9 @@ function ji(i){return i>>>0}function it(i){return i|0}var qi="warn",L=()=>{},V=(
         hostPublicKey: '',
         hostAddUnavailable: '',
         hostFormMode: 'add',
-        hostEditingId: ''
+        hostEditingId: '',
+        hostManagerOpen: false,
+        hostManagerReturnTab: 'overview'
       };
       var $ = function (sel) { return document.querySelector(sel); };
       function escHtml(value) {
@@ -990,6 +997,8 @@ function ji(i){return i>>>0}function it(i){return i|0}var qi="warn",L=()=>{},V=(
         if (hostSelect) hostSelect.disabled = busy || state.hosts.length <= 1;
         var hostAddBtn = $('#host-add-btn');
         if (hostAddBtn) hostAddBtn.disabled = busy;
+        var hostManageBack = $('#host-manage-back');
+        if (hostManageBack) hostManageBack.disabled = busy;
         renderHostManager();
       }
       function actionParams(params) {
@@ -2885,8 +2894,36 @@ function ji(i){return i>>>0}function it(i){return i|0}var qi="warn",L=()=>{},V=(
           afterVmMutation();
         }
       }
+      function leaveHostManagerView() {
+        if (!state.hostManagerOpen) return;
+        state.hostManagerOpen = false;
+        var tabs = $('.tabs');
+        if (tabs) tabs.hidden = false;
+        var stats = $('.stats');
+        if (stats) stats.hidden = false;
+      }
+      function openHostManager() {
+        if (state.busy) return;
+        if (!state.hostManagerOpen) {
+          var active = document.querySelector('.tab-btn.active');
+          state.hostManagerReturnTab = active && active.dataset.tab === 'vms' ? 'vms' : 'overview';
+        }
+        state.hostManagerOpen = true;
+        var tabs = $('.tabs');
+        if (tabs) tabs.hidden = true;
+        var stats = $('.stats');
+        if (stats) stats.hidden = true;
+        document.querySelectorAll('.panel').forEach(function (panel) { panel.classList.toggle('active', panel.id === 'panel-hosts'); });
+        renderHostManager();
+        window.scrollTo(0, 0);
+      }
+      function closeHostManager() {
+        if (!state.hostManagerOpen || state.busy) return;
+        activateTab(state.hostManagerReturnTab === 'vms' ? 'vms' : 'overview');
+      }
       function activateTab(tab) {
-        if (tab !== 'overview' && tab !== 'vms' && tab !== 'hosts') tab = 'overview';
+        if (tab !== 'overview' && tab !== 'vms') tab = 'overview';
+        leaveHostManagerView();
         document.querySelectorAll('.tab-btn').forEach(function (btn) { btn.classList.toggle('active', btn.dataset.tab === tab); });
         document.querySelectorAll('.panel').forEach(function (panel) { panel.classList.toggle('active', panel.id === 'panel-' + tab); });
         if (tab === 'overview' && !state.loaded.overview) loadOverview();
@@ -2895,7 +2932,6 @@ function ji(i){return i>>>0}function it(i){return i|0}var qi="warn",L=()=>{},V=(
           if (state.overviewText) populateProvisionHints(state.overviewText);
           if (!state.loaded.vms) loadVms();
         }
-        if (tab === 'hosts') renderHostManager();
       }
 
       document.querySelectorAll('.tab-btn').forEach(function (btn) {
@@ -3276,6 +3312,8 @@ function ji(i){return i>>>0}function it(i){return i|0}var qi="warn",L=()=>{},V=(
       $('#host-add-cancel').addEventListener('click', closeHostAdd);
       $('#host-add-overlay').addEventListener('click', function (e) { if (e.target === this) closeHostAdd(); });
       $('#host-add-form').addEventListener('submit', submitHostAdd);
+      $('#host-manage-btn').addEventListener('click', openHostManager);
+      $('#host-manage-back').addEventListener('click', closeHostManager);
       $('#host-manage-list').addEventListener('click', function (e) {
         var button = e.target.closest('button[data-host-enter], button[data-host-edit], button[data-host-default], button[data-host-delete]');
         if (!button || button.disabled) return;
