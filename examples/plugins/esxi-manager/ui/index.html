@@ -44,7 +44,9 @@
     .hero-main { flex: 1 1 auto; min-width: 0; }
     .hero-title { font-size: 19px; font-weight: 700; letter-spacing: -.01em; }
     .hero-sub { margin-top: 3px; color: var(--text-3); font-size: 12.5px; }
-    .host-add-btn { flex: 0 0 auto; height: 34px; padding: 0 12px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+    .host-add-btn, .host-admin-link { flex: 0 0 auto; height: 34px; padding: 0 12px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+    .host-admin-link { text-decoration: none; }
+    .host-admin-link[hidden] { display: none !important; }
     .host-picker { flex: 0 1 290px; min-width: 200px; display: flex; flex-direction: column; gap: 3px; }
     .host-picker[hidden] { display: none !important; }
     .host-picker label { padding-left: 2px; color: var(--text-3); font-size: 11px; font-weight: 600; letter-spacing: .02em; }
@@ -542,6 +544,7 @@
         <label for="host-select">当前 ESXi 主机</label>
         <select id="host-select" title="切换 ESXi 主机" disabled></select>
       </div>
+      <a class="btn host-admin-link" id="host-admin-login" target="_blank" rel="noopener noreferrer" title="在新窗口打开当前 ESXi Host Client 登录页" hidden>后台登录</a>
       <button type="button" class="btn host-add-btn" id="host-add-btn" title="添加一台 ESXi 主机到本地受保护配置" disabled>＋ 添加主机</button>
       <div class="status-pill" id="status-pill"><span class="dot"></span><span id="status-text">就绪</span></div>
     </header>
@@ -1132,6 +1135,31 @@ function ji(i){return i>>>0}function it(i){return i|0}var qi="warn",L=()=>{},V=(
         var port = Number(host.port);
         return name + ' · ' + host.address + (isFinite(port) && port !== 443 ? ':' + port : '');
       }
+      function hostAdminLoginUrl(host) {
+        if (!host || !host.address) return '';
+        var address = String(host.address).trim();
+        if (!address) return '';
+        if (address.indexOf(':') >= 0 && address.charAt(0) !== '[') address = '[' + address + ']';
+        var port = Number(host.port);
+        var netloc = address + (isFinite(port) && port > 0 ? ':' + port : '');
+        return 'https://' + netloc + '/ui/';
+      }
+      function renderHostAdminLink() {
+        var link = $('#host-admin-login');
+        if (!link) return;
+        var host = state.hosts.filter(function (item) { return item.id === state.currentHost; })[0] || null;
+        var url = hostAdminLoginUrl(host);
+        if (!url) {
+          link.hidden = true;
+          link.removeAttribute('href');
+          link.removeAttribute('aria-label');
+          return;
+        }
+        link.hidden = false;
+        link.href = url;
+        link.title = '在新窗口打开 ESXi Host Client 登录页：' + hostOptionLabel(host);
+        link.setAttribute('aria-label', '在新窗口打开 ESXi Host Client 登录页：' + hostOptionLabel(host));
+      }
       function renderHostSwitcher() {
         var wrap = $('#host-switcher');
         var select = $('#host-select');
@@ -1139,6 +1167,7 @@ function ji(i){return i>>>0}function it(i){return i|0}var qi="warn",L=()=>{},V=(
         if (!state.hosts.length) {
           wrap.hidden = true;
           select.disabled = true;
+          renderHostAdminLink();
           return;
         }
         select.innerHTML = state.hosts.map(function (host) {
@@ -1150,6 +1179,7 @@ function ji(i){return i>>>0}function it(i){return i|0}var qi="warn",L=()=>{},V=(
         select.title = state.hosts.length > 1 ? '切换 ESXi 主机（共 ' + state.hosts.length + ' 台）' : '仅配置了一台 ESXi 主机';
         var addBtn = $('#host-add-btn');
         if (addBtn) addBtn.disabled = state.busy;
+        renderHostAdminLink();
       }
       function showLoading(out) {
         if (!out) return;
