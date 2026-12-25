@@ -26,6 +26,9 @@ from esxi_client import (  # noqa: E402
     host_public_key_der,
     list_config_hosts,
     load_config,
+    remove_configured_host,
+    set_default_configured_host,
+    update_configured_host,
 )
 
 CONFIGURE = PLUGIN_ROOT / "tools" / "configure.py"
@@ -285,6 +288,173 @@ class MultiHostConfigTests(unittest.TestCase):
             self.assertEqual([item["default"] for item in payload["hosts"]], [False, True])
             self.assertNotIn("secret-1", json.dumps(payload))
             self.assertNotIn("secret-2", json.dumps(payload))
+
+    def test_edit_default_and_delete_host_config(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "esxi.json"
+            write_private(
+                path,
+                {
+                    "hosts": [
+                        host_entry("esxi-1", "192.0.2.11", "secret-1", name="机房 A"),
+                        host_entry("esxi-2", "192.0.2.12", "secret-2", name="机房 B"),
+                    ],
+                    "default_host": "esxi-1",
+                },
+            )
+            updated = update_configured_host(
+                "esxi-1",
+                {
+                    "name": "机房 A2",
+                    "host": "192.0.2.21",
+                    "port": 8443,
+                    "path": "/sdk2",
+                    "username": "admin",
+                    "insecure_tls": False,
+                },
+                path=str(path),
+            )
+            self.assertEqual((updated["name"], updated["host"], updated["port"]), ("机房 A2", "192.0.2.21", 8443))
+            self.assertNotIn("password", updated)
+            saved = load_config(str(path), target_host="esxi-1")
+            self.assertEqual(saved["password"], "secret-1")
+            self.assertEqual(saved["username"], "admin")
+            self.assertFalse(saved["insecure_tls"])
+            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+            self.assertEqual(load_config(str(path))["id"], "esxi-1")
+
+            update_configured_host("esxi-1", {"password": "new-secret"}, path=str(path))
+            self.assertEqual(load_config(str(path), target_host="esxi-1")["password"], "new-secret")
+            self.assertEqual(load_config(str(path), target_host="esxi-2")["password"], "secret-2")
+            with self.assertRaises(ConfigError):
+                update_configured_host("missing", {"name": "x"}, path=str(path))
+
+            self.assertEqual(set_default_configured_host("esxi-2", path=str(path)), "esxi-2")
+            self.assertEqual(load_config(str(path))["id"], "esxi-2")
+            with self.assertRaises(ConfigError):
+                set_default_configured_host("missing", path=str(path))
+
+            removed, default_id = remove_configured_host("esxi-1", path=str(path))
+            self.assertEqual(removed["id"], "esxi-1")
+            self.assertEqual(default_id, "esxi-2")
+            self.assertEqual([item["id"] for item in list_config_hosts(str(path))], ["esxi-2"])
+            with self.assertRaises(ConfigError):
+                remove_configured_host("esxi-2", path=str(path))
+            self.assertEqual(load_config(str(path))["id"], "esxi-2")
+
+    def test_host_edit_default_delete_actions(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "esxi.json"
+            write_private(
+                path,
+                {
+                    "hosts": [
+                        host_entry("esxi-1", "192.0.2.11", "secret-1", name="机房 A"),
+                        host_entry("esxi-2", "192.0.2.12", "secret-2", name="机房 B"),
+                    ],
+                    "default_host": "esxi-1",
+                },
+            )
+            env = dict(os.environ, OPS_ESXI_MANAGER_CONFIG=str(path))
+            with mock.patch.dict(os.environ, {"OPS_ESXI_MANAGER_CONFIG": str(path)}):
+                text = esxi_manager.get_host_edit(
+                    {
+                        "host_id": "esxi-1",
+                        "name": "机房 A-改",
+                        "host": "192.0.2.21",
+                        "port": "443",
+                        "api_path": "/sdk",
+                        "username": "root",
+                        "password_ciphertext": "",
+                        "insecure_tls": "false",
+                    }
+                )
+                self.assertIn("已更新 ESXi 主机配置", text)
+                self.assertNotIn("secret-1", text)
+                edited = load_config(str(path), target_host="esxi-1")
+                self.assertEqual((edited["name"], edited["host"], edited["username"]), ("机房 A-改", "192.0.2.21", "root"))
+                self.assertEqual(edited["password"], "secret-1")
+                self.assertFalse(edited["insecure_tls"])
+
+                default_output = esxi_manager.get_host_edit(
+                    {
+                        "host_id": "esxi-2",
+                        "name": "机房 B",
+                        "host": "192.0.2.12",
+                        "port": "443",
+                        "api_path": "/sdk",
+                        "username": "root",
+                        "password_ciphertext": "",
+                        "insecure_tls": "true",
+                        "make_default": "是",
+                    }
+                )
+                self.assertIn("默认主机: 已设为 esxi-2", default_output)
+                self.assertEqual(load_config(str(path))["id"], "esxi-2")
+
+                with self.assertRaises(esxi_manager.PluginError):
+                    esxi_manager.get_host_delete({"host_id": "esxi-1", "confirm": "否"})
+                self.assertEqual(len(list_config_hosts(str(path))), 2)
+                esxi_manager.get_host_delete({"host_id": "esxi-1", "confirm": "是"})
+                self.assertEqual([item["id"] for item in list_config_hosts(str(path))], ["esxi-2"])
+                with self.assertRaises(esxi_manager.PluginError):
+                    esxi_manager.get_host_delete({"host_id": "esxi-2", "confirm": "是"})
+
+            refused = subprocess.run(
+                [sys.executable, str(MANAGER), "host_delete"],
+                input=json.dumps({"host_id": "esxi-2", "confirm": "否"}),
+                text=True,
+                capture_output=True,
+                env=env,
+                check=False,
+            )
+            self.assertEqual(refused.returncode, 1)
+            self.assertIn("确认删除", refused.stderr)
+
+    def test_host_edit_accepts_new_encrypted_password(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "esxi.json"
+            write_private(
+                path,
+                {
+                    "hosts": [
+                        host_entry("esxi-1", "192.0.2.11", "secret-1", name="机房 A"),
+                        host_entry("esxi-2", "192.0.2.12", "secret-2", name="机房 B"),
+                    ],
+                    "default_host": "esxi-1",
+                },
+            )
+            params = {
+                "host_id": "esxi-1",
+                "name": "机房 A",
+                "host": "192.0.2.31",
+                "port": "443",
+                "api_path": "/sdk",
+                "username": "admin",
+                "password_ciphertext": "fake-ciphertext",
+                "insecure_tls": "false",
+            }
+            binding = "\x1f".join([params["host_id"], params["name"], params["host"], params["port"], params["api_path"], params["username"], params["insecure_tls"]])
+            binding_hash = base64.b64encode(hashlib.sha256(binding.encode("utf-8")).digest()).decode("ascii")
+            envelope = json.dumps({"v": 1, "p": "new-secret", "b": binding_hash})
+            with mock.patch.dict(os.environ, {"OPS_ESXI_MANAGER_CONFIG": str(path)}), mock.patch.object(
+                esxi_manager, "decrypt_host_password", return_value=envelope
+            ) as decrypt:
+                output = esxi_manager.get_host_edit(params)
+            decrypt.assert_called_once_with("fake-ciphertext")
+            saved = load_config(str(path), target_host="esxi-1")
+            self.assertEqual(saved["password"], "new-secret")
+            self.assertEqual(saved["host"], "192.0.2.31")
+            self.assertEqual(saved["username"], "admin")
+            self.assertFalse(saved["insecure_tls"])
+            self.assertNotIn("new-secret", output)
+            self.assertNotIn("fake-ciphertext", output)
+
+            with mock.patch.dict(os.environ, {"OPS_ESXI_MANAGER_CONFIG": str(path)}), mock.patch.object(
+                esxi_manager, "decrypt_host_password", return_value=envelope
+            ):
+                with self.assertRaises(esxi_manager.PluginError):
+                    esxi_manager.get_host_edit(dict(params, name="被篡改的名称"))
 
 
 class ConfigureCliTests(unittest.TestCase):

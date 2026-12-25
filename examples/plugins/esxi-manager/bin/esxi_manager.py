@@ -24,6 +24,9 @@ from esxi_client import (
     list_config_hosts,
     load_config,
     parse_snapshot_info,
+    remove_configured_host,
+    set_default_configured_host,
+    update_configured_host,
     xml_escape,
 )
 
@@ -284,6 +287,104 @@ def get_host_add(params):
             "用户名: %s" % added["username"],
             "TLS 校验: %s" % ("已关闭（接受自签名证书）" if added["insecure_tls"] else "已启用（系统 CA）"),
             "密码已通过插件公钥加密传输，仅保存在权限 600 的本地配置文件中，不会出现在动作参数或运行记录里。",
+        ]
+    )
+
+
+def get_host_edit(params):
+    """Update an existing host; an empty password keeps the stored credential."""
+    host_id = clean(params.get("host_id", ""))
+    if not HOST_ID_RE.match(host_id):
+        raise PluginError("主机标识仅允许字母、数字、_ . -，最长 32 字符，例如 esxi-2")
+    name = clean(params.get("name", ""))
+    if len(name) > 64:
+        raise PluginError("主机显示名称最多 64 个字符")
+    address = clean(params.get("host", ""))
+    if not address or "://" in address or "/" in address or any(ch.isspace() for ch in address):
+        raise PluginError("ESXi 地址请填写纯主机名或 IP，例如 192.0.2.11")
+    port_text = clean(params.get("port", "")) or "443"
+    try:
+        port = int(port_text)
+    except ValueError:
+        raise PluginError("HTTPS 端口必须是 1-65535 的整数")
+    if port < 1 or port > 65535:
+        raise PluginError("HTTPS 端口必须是 1-65535 的整数")
+    api_path = clean(params.get("api_path", "")) or "/sdk"
+    if not api_path.startswith("/"):
+        raise PluginError("API 路径必须以 / 开头，例如 /sdk")
+    username = clean(params.get("username", ""))
+    if not username:
+        raise PluginError("请填写 ESXi 用户名")
+    insecure_raw = clean(params.get("insecure_tls", "true")).lower() or "true"
+    if insecure_raw not in ("true", "false"):
+        raise PluginError("TLS 选项参数无效")
+
+    cipher = str(params.get("password_ciphertext", "") or "").strip()
+    password = None
+    if cipher:
+        decrypted = decrypt_host_password(cipher)
+        try:
+            envelope = json.loads(decrypted)
+        except ValueError:
+            raise PluginError("密码密文格式无效，请关闭编辑对话框后重新填写")
+        if not isinstance(envelope, dict) or envelope.get("v") != 1 or not isinstance(envelope.get("p"), str):
+            raise PluginError("密码密文格式无效，请关闭编辑对话框后重新填写")
+        binding_text = "\x1f".join([host_id, name, address, port_text, api_path, username, insecure_raw])
+        expected_binding = base64.b64encode(hashlib.sha256(binding_text.encode("utf-8")).digest()).decode("ascii")
+        if not isinstance(envelope.get("b"), str) or not hmac.compare_digest(envelope["b"], expected_binding):
+            raise PluginError("密码密文与当前主机参数不匹配，请关闭编辑对话框后重新填写")
+        password = envelope["p"]
+        if not password:
+            raise PluginError("解密后的密码为空，请重新填写")
+
+    updates = {
+        "name": name or host_id,
+        "scheme": "https",
+        "host": address,
+        "port": port,
+        "path": api_path,
+        "username": username,
+        "insecure_tls": insecure_raw == "true",
+    }
+    if password is not None:
+        updates["password"] = password
+    try:
+        updated = update_configured_host(host_id, updates)
+        if clean(params.get("make_default", "")).lower() == "是":
+            set_default_configured_host(host_id)
+    except ConfigError as exc:
+        raise PluginError(str(exc))
+    lines = [
+        "已更新 ESXi 主机配置",
+        "=" * 32,
+        "主机标识: %s" % updated["id"],
+        "显示名称: %s" % updated["name"],
+        "管理地址: https://%s:%d%s" % (updated["host"], updated["port"], updated["path"]),
+        "用户名: %s" % updated["username"],
+        "TLS 校验: %s" % ("已关闭（接受自签名证书）" if updated["insecure_tls"] else "已启用（系统 CA）"),
+        "密码: %s" % ("已更新（加密传输，不写入运行记录）" if password is not None else "保持不变"),
+    ]
+    if clean(params.get("make_default", "")).lower() == "是":
+        lines.append("默认主机: 已设为 %s" % host_id)
+    return "\n".join(lines)
+
+def get_host_delete(params):
+    if clean(params.get("confirm", "")) != "是":
+        raise PluginError("删除 ESXi 主机前请将「确认删除」选为「是」")
+    host_id = clean(params.get("host_id", ""))
+    if not host_id:
+        raise PluginError("缺少主机标识")
+    try:
+        removed, default_id = remove_configured_host(host_id)
+    except ConfigError as exc:
+        raise PluginError(str(exc))
+    return "\n".join(
+        [
+            "已删除 ESXi 主机配置",
+            "=" * 32,
+            "主机标识: %s" % removed["id"],
+            "显示名称: %s" % removed["name"],
+            "当前默认主机: %s" % default_id,
         ]
     )
 
@@ -2025,6 +2126,8 @@ def get_datastores(client, _params, _config):
 ACTIONS = {
     "host_list": get_host_list,
     "host_add": get_host_add,
+    "host_edit": get_host_edit,
+    "host_delete": get_host_delete,
     "overview": get_overview,
     "guest_os_list": get_guest_os_list,
     "list_vms": get_vms,
@@ -2046,14 +2149,14 @@ ACTIONS = {
 
 def main():
     if len(sys.argv) != 2 or sys.argv[1] not in ACTIONS:
-        print("错误：用法 esxi_manager.py <host_list|host_add|overview|list_vms|vm_inventory|vm_detail|vm_power|vm_console_ticket|snapshot_data|snapshots|datastores|guest_os_list|create_vm|clone_vm|reconfigure_vm|register_vm|unregister_vm|delete_vm>", file=sys.stderr)
+        print("错误：用法 esxi_manager.py <host_list|host_add|host_edit|host_delete|overview|list_vms|vm_inventory|vm_detail|vm_power|vm_console_ticket|snapshot_data|snapshots|datastores|guest_os_list|create_vm|clone_vm|reconfigure_vm|register_vm|unregister_vm|delete_vm>", file=sys.stderr)
         return 2
     action = sys.argv[1]
     try:
         if action == "host_list":
             output = get_host_list()
-        elif action == "host_add":
-            output = get_host_add(load_params())
+        elif action in ("host_add", "host_edit", "host_delete"):
+            output = ACTIONS[action](load_params())
         else:
             params = load_params()
             config = load_config(target_host=params.get("target_host") or "")

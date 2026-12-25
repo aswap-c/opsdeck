@@ -1,8 +1,8 @@
 {
   "id": "esxi-manager",
   "name": "ESXi 管理",
-  "version": "1.15.0",
-  "description": "ESXi 主机配置、切换与页面添加主机（密码以 RSA-OAEP 加密传输，不记录明文），可跳转 Host Client 后台登录。通过 HTTPS vSphere SOAP API 接入并管理 VMware ESXi：管理页仅保留主机概览和虚拟机两个标签。主机概览使用结构化仪表盘展示状态、硬件、CPU/内存/存储进度条、虚拟机/存储/网络清单与许可证（受限许可高亮），原始输出可折叠。虚拟机页采用 Host Client 风格主从布局，操作区为电源下拉 / 控制台 / 编辑 / 克隆 / 快照 / 删除（克隆与删除要求源虚拟机关机，开机或挂起时禁用并提示）；点击「克隆」打开独立克隆表单；电源下拉选中操作后仅弹确认框；编辑按 Host Client 编辑设置样式展示并修改 CPU、内存、硬盘、控制器、网卡、CD/DVD、显卡，可添加或移除设备；开机时硬件修改按热插拔处理；创建、注册、注销位于「更多操作」。「控制台」经平台代理连接 WebMKS，内嵌 noVNC 显示画面并支持键鼠与 Ctrl+Alt+Del；快照管理采用工具栏与树形列表，支持生成、还原、编辑、删除、全部删除与整合。",
+  "version": "1.16.0",
+  "description": "独立主机管理页可新增、编辑、删除与设默认主机（密码以 RSA-OAEP 加密，不记明文）；可跳转 Host Client 后台登录。通过 HTTPS vSphere SOAP API 接入并管理 VMware ESXi：管理页分主机概览、虚拟机、主机管理三个标签。主机概览使用结构化仪表盘展示状态、硬件、CPU/内存/存储进度条、虚拟机/存储/网络清单与许可证（受限许可高亮），原始输出可折叠。虚拟机页采用 Host Client 风格主从布局，操作区为电源下拉 / 控制台 / 编辑 / 克隆 / 快照 / 删除（克隆与删除要求源虚拟机关机，开机或挂起时禁用并提示）；点击「克隆」打开独立克隆表单；电源下拉选中操作后仅弹确认框；编辑按 Host Client 编辑设置样式展示并修改 CPU、内存、硬盘、控制器、网卡、CD/DVD、显卡，可添加或移除设备；开机时硬件修改按热插拔处理；创建、注册、注销位于「更多操作」。「控制台」经平台代理连接 WebMKS，内嵌 noVNC 显示画面并支持键鼠与 Ctrl+Alt+Del；快照管理采用工具栏与树形列表，支持生成、还原、编辑、删除、全部删除与整合。",
   "author": "OpsDeck",
   "icon": "server",
   "type": "local",
@@ -103,6 +103,140 @@
           "type": "text",
           "default": "",
           "placeholder": "可选：保留字段；添加动作不接受目标主机切换，由 host_id 指定新增项"
+        }
+      ]
+    },
+    {
+      "id": "host_edit",
+      "name": "编辑 ESXi 主机",
+      "description": "编辑已有 ESXi 主机配置；密码留空保持原密码，提交新密码时必须使用插件公钥加密的 password_ciphertext；不会立即连接该主机",
+      "entry": "bin/esxi_manager.py",
+      "args": [
+        "host_edit"
+      ],
+      "timeout_seconds": 30,
+      "fields": [
+        {
+          "key": "host_id",
+          "label": "主机标识",
+          "type": "text",
+          "default": "",
+          "required": true,
+          "placeholder": "例如 esxi-2（仅字母、数字、_ . -，最长 32 字符）"
+        },
+        {
+          "key": "name",
+          "label": "显示名称",
+          "type": "text",
+          "default": "",
+          "placeholder": "可选；例如 机房B-ESXi-2"
+        },
+        {
+          "key": "host",
+          "label": "ESXi 地址",
+          "type": "text",
+          "default": "",
+          "required": true,
+          "placeholder": "纯主机名或 IP，例如 192.0.2.11"
+        },
+        {
+          "key": "port",
+          "label": "HTTPS 端口",
+          "type": "text",
+          "default": "443",
+          "placeholder": "默认 443"
+        },
+        {
+          "key": "api_path",
+          "label": "API 路径",
+          "type": "text",
+          "default": "/sdk",
+          "placeholder": "默认 /sdk"
+        },
+        {
+          "key": "username",
+          "label": "ESXi 用户名",
+          "type": "text",
+          "default": "root",
+          "required": true,
+          "placeholder": "例如 root"
+        },
+        {
+          "key": "password_ciphertext",
+          "label": "新密码密文（Base64，可选）",
+          "type": "text",
+          "default": "",
+          "required": false,
+          "placeholder": "留空保持原密码；填写新密码时由编辑对话框加密生成"
+        },
+        {
+          "key": "insecure_tls",
+          "label": "接受自签名证书",
+          "type": "select",
+          "options": [
+            "true",
+            "false"
+          ],
+          "default": "true",
+          "placeholder": "true：关闭 TLS 校验（默认）；false：启用系统 CA 校验"
+        },
+        {
+          "key": "make_default",
+          "label": "设为默认主机",
+          "type": "select",
+          "options": [
+            "否",
+            "是"
+          ],
+          "default": "否",
+          "required": false,
+          "placeholder": "是否将此主机设为默认主机"
+        },
+        {
+          "key": "target_host",
+          "label": "目标 ESXi 主机",
+          "type": "text",
+          "default": "",
+          "placeholder": "可选：保留字段；编辑由 host_id 指定目标主机"
+        }
+      ]
+    },
+    {
+      "id": "host_delete",
+      "name": "删除 ESXi 主机",
+      "description": "从本地配置删除一台 ESXi 主机（至少保留一台）；需要确认执行",
+      "entry": "bin/esxi_manager.py",
+      "args": [
+        "host_delete"
+      ],
+      "timeout_seconds": 30,
+      "fields": [
+        {
+          "key": "host_id",
+          "label": "主机标识",
+          "type": "text",
+          "default": "",
+          "required": true,
+          "placeholder": "例如 esxi-2（仅字母、数字、_ . -，最长 32 字符）"
+        },
+        {
+          "key": "confirm",
+          "label": "确认删除",
+          "type": "select",
+          "options": [
+            "否",
+            "是"
+          ],
+          "default": "否",
+          "required": true,
+          "placeholder": "删除前请选择「是」"
+        },
+        {
+          "key": "target_host",
+          "label": "目标 ESXi 主机",
+          "type": "text",
+          "default": "",
+          "placeholder": "可选：保留字段"
         }
       ]
     },

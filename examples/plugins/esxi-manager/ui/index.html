@@ -47,6 +47,30 @@
     .host-add-btn, .host-admin-link { flex: 0 0 auto; height: 34px; padding: 0 12px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
     .host-admin-link { text-decoration: none; }
     .host-admin-link[hidden] { display: none !important; }
+    .host-manage-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .host-manage-head .panel-sub { margin-bottom: 0; }
+    .host-manage-count { margin: 12px 0 10px; color: var(--text-3); font-size: 12.5px; }
+    .host-manage-list { display: grid; gap: 10px; }
+    .host-manage-card {
+      display: flex; align-items: center; justify-content: space-between; gap: 14px;
+      padding: 14px 15px; border: 1px solid var(--border); border-radius: 12px;
+      background: #fcfdff; flex-wrap: wrap;
+    }
+    .host-manage-card.current { border-color: #b8c8f7; box-shadow: 0 0 0 2px rgba(79, 110, 247, .08); }
+    .host-manage-main { min-width: 0; flex: 1 1 320px; }
+    .host-manage-title { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; font-size: 14px; font-weight: 700; color: var(--text); }
+    .host-manage-id { margin-top: 4px; color: var(--text-3); font-size: 12px; }
+    .host-manage-meta { margin-top: 4px; color: var(--text-2); font-size: 12.5px; line-height: 1.6; word-break: break-word; }
+    .host-tag {
+      display: inline-flex; align-items: center; height: 20px; padding: 0 7px;
+      border-radius: 999px; font-size: 11px; font-weight: 600; background: #eef2f9; color: var(--text-3);
+    }
+    .host-tag.default { background: #e8f7f0; color: #047857; }
+    .host-tag.current { background: var(--primary-soft); color: var(--primary-dark); }
+    .host-manage-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; }
+    .host-manage-actions .btn { height: 30px; padding: 0 10px; font-size: 12px; }
+    .host-manage-empty { padding: 22px; text-align: center; color: var(--text-3); border: 1px dashed var(--border); border-radius: 12px; background: #fbfdff; }
+    .host-manage-footnote { margin-top: 10px; color: var(--text-3); font-size: 12px; line-height: 1.6; }
     .host-picker { flex: 0 1 290px; min-width: 200px; display: flex; flex-direction: column; gap: 3px; }
     .host-picker[hidden] { display: none !important; }
     .host-picker label { padding-left: 2px; color: var(--text-3); font-size: 11px; font-weight: 600; letter-spacing: .02em; }
@@ -109,6 +133,7 @@
       font: inherit; color: var(--text); outline: none;
     }
     .field input:focus, .field select:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(79,110,247,.12); }
+    .field input[readonly] { background: #f3f6fb; color: var(--text-3); cursor: default; }
     .form-actions { display: flex; align-items: center; gap: 8px; }
     .form-section { margin-top: 18px; padding-top: 16px; border-top: 1px dashed #dce5f2; }
     .form-section.first { margin-top: 0; padding-top: 0; border-top: none; }
@@ -545,7 +570,6 @@
         <select id="host-select" title="切换 ESXi 主机" disabled></select>
       </div>
       <a class="btn host-admin-link" id="host-admin-login" target="_blank" rel="noopener noreferrer" title="在新窗口打开当前 ESXi Host Client 登录页" hidden>后台登录</a>
-      <button type="button" class="btn host-add-btn" id="host-add-btn" title="添加一台 ESXi 主机到本地受保护配置" disabled>＋ 添加主机</button>
       <div class="status-pill" id="status-pill"><span class="dot"></span><span id="status-text">就绪</span></div>
     </header>
 
@@ -559,6 +583,7 @@
     <nav class="tabs" aria-label="ESXi 管理功能">
       <button type="button" class="tab-btn active" data-tab="overview">主机概览</button>
       <button type="button" class="tab-btn" data-tab="vms">虚拟机</button>
+      <button type="button" class="tab-btn" data-tab="hosts">主机管理</button>
     </nav>
 
     <main>
@@ -622,6 +647,19 @@
             <div class="vm-detail-content" id="vm-detail-content" style="display:none"></div>
           </div>
         </div>
+      </section>
+
+      <section class="panel" id="panel-hosts">
+        <div class="host-manage-head">
+          <div>
+            <h2 class="panel-title">主机管理</h2>
+            <p class="panel-sub">集中管理已配置的 ESXi 主机；可新增、编辑、删除、设为默认或进入某台主机的主机概览和虚拟机。</p>
+          </div>
+          <button type="button" class="btn primary host-add-btn" id="host-add-btn" title="添加一台 ESXi 主机到本地受保护配置" disabled>＋ 添加主机</button>
+        </div>
+        <div class="host-manage-count" id="host-manage-count"></div>
+        <div class="host-manage-list" id="host-manage-list"></div>
+        <div class="host-manage-footnote">「设为默认」只影响未指定主机时使用的默认主机；「删除」只删除本地 OpsDeck 配置，不会删除 ESXi 主机上的虚拟机或数据。至少保留一台主机。</div>
       </section>
 
     </main>
@@ -821,7 +859,7 @@
     <div class="vm-ops-head">
       <div>
         <h2 id="host-add-title">添加 ESXi 主机</h2>
-        <div class="vm-ops-target">配置仅保存在服务器本机受保护文件；密码使用插件公钥加密后提交，不回显、不进入参数明文或运行记录。</div>
+        <div class="vm-ops-target" id="host-add-sub">配置仅保存在服务器本机受保护文件；密码使用插件公钥加密后提交，不回显、不进入参数明文或运行记录。</div>
       </div>
       <button type="button" class="btn ghost" id="host-add-close">关闭</button>
     </div>
@@ -849,7 +887,7 @@
             <input id="host-add-username" name="username" value="root" autocomplete="username" required placeholder="例如 root">
           </div>
           <div class="field">
-            <label for="host-add-password">ESXi 密码<span class="required">*</span></label>
+            <label for="host-add-password">ESXi 密码<span class="required" id="host-add-password-required">*</span></label>
             <input id="host-add-password" name="password" type="password" required autocomplete="new-password" placeholder="仅加密传输，不保存明文">
           </div>
           <div class="field">
@@ -929,7 +967,9 @@ function ji(i){return i>>>0}function it(i){return i|0}var qi="warn",L=()=>{},V=(
         hosts: [],
         currentHost: '',
         hostPublicKey: '',
-        hostAddUnavailable: ''
+        hostAddUnavailable: '',
+        hostFormMode: 'add',
+        hostEditingId: ''
       };
       var $ = function (sel) { return document.querySelector(sel); };
       function escHtml(value) {
@@ -950,6 +990,7 @@ function ji(i){return i>>>0}function it(i){return i|0}var qi="warn",L=()=>{},V=(
         if (hostSelect) hostSelect.disabled = busy || state.hosts.length <= 1;
         var hostAddBtn = $('#host-add-btn');
         if (hostAddBtn) hostAddBtn.disabled = busy;
+        renderHostManager();
       }
       function actionParams(params) {
         var copy = {};
@@ -1160,6 +1201,48 @@ function ji(i){return i>>>0}function it(i){return i|0}var qi="warn",L=()=>{},V=(
         link.title = '在新窗口打开 ESXi Host Client 登录页：' + hostOptionLabel(host);
         link.setAttribute('aria-label', '在新窗口打开 ESXi Host Client 登录页：' + hostOptionLabel(host));
       }
+      function hostById(hostId) {
+        return state.hosts.filter(function (item) { return item.id === hostId; })[0] || null;
+      }
+      function renderHostManager() {
+        var list = $('#host-manage-list');
+        if (!list) return;
+        var count = $('#host-manage-count');
+        if (count) {
+          var current = hostById(state.currentHost);
+          count.textContent = state.hosts.length
+            ? '共 ' + state.hosts.length + ' 台主机' + (current ? ' · 当前主机：' + (current.name || current.id) : '')
+            : '尚未配置 ESXi 主机';
+        }
+        if (!state.hosts.length) {
+          list.innerHTML = '<div class="host-manage-empty">尚未配置 ESXi 主机，请点击右上角「添加主机」开始配置。</div>';
+          return;
+        }
+        list.innerHTML = state.hosts.map(function (host) {
+          var isCurrent = host.id === state.currentHost;
+          var tags = '';
+          if (host.default) tags += '<span class="host-tag default">默认主机</span>';
+          if (isCurrent) tags += '<span class="host-tag current">当前主机</span>';
+          var defaultDisabled = state.busy || host.default;
+          var removeDisabled = state.busy || state.hosts.length <= 1;
+          var editDisabled = state.busy ? ' disabled' : '';
+          var enterDisabled = state.busy ? ' disabled' : '';
+          return '<div class="host-manage-card' + (isCurrent ? ' current' : '') + '">' +
+            '<div class="host-manage-main">' +
+              '<div class="host-manage-title">' + escHtml(host.name || host.id) + tags + '</div>' +
+              '<div class="host-manage-id">主机标识：' + escHtml(host.id) + '</div>' +
+              '<div class="host-manage-meta">' + escHtml(host.address) + ':' + escHtml(host.port) + ' · API ' + escHtml(host.path) + '</div>' +
+              '<div class="host-manage-meta">登录用户：' + escHtml(host.username) + ' · TLS 校验：' + (host.insecure_tls ? '已关闭（接受自签名）' : '已启用（系统 CA）') + '</div>' +
+            '</div>' +
+            '<div class="host-manage-actions">' +
+              '<button type="button" class="btn' + (isCurrent ? ' primary' : '') + '" data-host-enter="' + escHtml(host.id) + '"' + enterDisabled + '>进入主机</button>' +
+              '<button type="button" class="btn" data-host-edit="' + escHtml(host.id) + '"' + editDisabled + '>编辑</button>' +
+              '<button type="button" class="btn" data-host-default="' + escHtml(host.id) + '"' + (defaultDisabled ? ' disabled' : '') + '>' + (host.default ? '当前默认' : '设为默认') + '</button>' +
+              '<button type="button" class="btn" data-host-delete="' + escHtml(host.id) + '"' + (removeDisabled ? ' disabled' : '') + (state.hosts.length <= 1 ? ' title="至少保留一台主机"' : '') + '>删除</button>' +
+            '</div>' +
+          '</div>';
+        }).join('');
+      }
       function renderHostSwitcher() {
         var wrap = $('#host-switcher');
         var select = $('#host-select');
@@ -1168,6 +1251,7 @@ function ji(i){return i>>>0}function it(i){return i|0}var qi="warn",L=()=>{},V=(
           wrap.hidden = true;
           select.disabled = true;
           renderHostAdminLink();
+          renderHostManager();
           return;
         }
         select.innerHTML = state.hosts.map(function (host) {
@@ -1180,6 +1264,7 @@ function ji(i){return i>>>0}function it(i){return i|0}var qi="warn",L=()=>{},V=(
         var addBtn = $('#host-add-btn');
         if (addBtn) addBtn.disabled = state.busy;
         renderHostAdminLink();
+        renderHostManager();
       }
       function showLoading(out) {
         if (!out) return;
@@ -1721,6 +1806,25 @@ function ji(i){return i>>>0}function it(i){return i|0}var qi="warn",L=()=>{},V=(
           box.textContent = '';
         }
       }
+      function setHostFormMode(mode, host) {
+        var editing = mode === 'edit';
+        state.hostFormMode = editing ? 'edit' : 'add';
+        state.hostEditingId = editing && host ? host.id : '';
+        $('#host-add-title').textContent = editing ? '编辑 ESXi 主机' : '添加 ESXi 主机';
+        $('#host-add-sub').textContent = editing
+          ? '修改此主机在 OpsDeck 的配置；ESXi 密码留空将保持原密码，输入新密码时会使用插件公钥加密。'
+          : '配置仅保存在服务器本机受保护文件；密码使用插件公钥加密后提交，不回显、不进入参数明文或运行记录。';
+        $('#host-add-submit').textContent = editing ? '保存修改' : '添加主机';
+        var idInput = $('#host-add-id');
+        if (idInput) idInput.readOnly = editing;
+        var password = $('#host-add-password');
+        if (password) {
+          password.required = !editing;
+          password.placeholder = editing ? '留空保持原密码；输入新密码时加密传输' : '仅加密传输，不保存明文';
+        }
+        var requiredStar = $('#host-add-password-required');
+        if (requiredStar) requiredStar.hidden = editing;
+      }
       function openHostAdd() {
         if (state.busy) return;
         var overlay = $('#host-add-overlay');
@@ -1731,9 +1835,35 @@ function ji(i){return i>>>0}function it(i){return i|0}var qi="warn",L=()=>{},V=(
         }
         var form = $('#host-add-form');
         if (form) form.reset();
+        setHostFormMode('add', null);
         clearHostAddError();
         overlay.hidden = false;
         var first = $('#host-add-id');
+        if (first) first.focus();
+      }
+      function openHostEdit(hostId) {
+        if (state.busy) return;
+        var host = hostById(hostId);
+        if (!host) {
+          toast('未找到主机配置，请刷新列表后重试', 'error');
+          return;
+        }
+        var overlay = $('#host-add-overlay');
+        if (!overlay) return;
+        var form = $('#host-add-form');
+        if (form) form.reset();
+        setHostFormMode('edit', host);
+        $('#host-add-id').value = host.id;
+        $('#host-add-name').value = host.name || '';
+        $('#host-add-address').value = host.address || '';
+        $('#host-add-port').value = host.port || 443;
+        $('#host-add-username').value = host.username || '';
+        $('#host-add-api-path').value = host.path || '/sdk';
+        $('#host-add-insecure').checked = !!host.insecure_tls;
+        $('#host-add-password').value = '';
+        clearHostAddError();
+        overlay.hidden = false;
+        var first = $('#host-add-name');
         if (first) first.focus();
       }
       function closeHostAdd() {
@@ -1742,12 +1872,16 @@ function ji(i){return i>>>0}function it(i){return i|0}var qi="warn",L=()=>{},V=(
         clearHostAddError();
         var password = $('#host-add-password');
         if (password) password.value = '';
+        state.hostFormMode = 'add';
+        state.hostEditingId = '';
       }
       async function submitHostAdd(e) {
         e.preventDefault();
         if (state.busy) return;
         clearHostAddError();
         function normalizeLine(value) { return String(value || '').replace(/\s+/g, ' ').trim(); }
+        var editing = state.hostFormMode === 'edit';
+        var editingId = state.hostEditingId;
         var hostId = normalizeLine($('#host-add-id').value || '');
         var name = normalizeLine($('#host-add-name').value || '');
         var address = normalizeLine($('#host-add-address').value || '');
@@ -1761,7 +1895,12 @@ function ji(i){return i>>>0}function it(i){return i|0}var qi="warn",L=()=>{},V=(
           $('#host-add-id').focus();
           return;
         }
-        if (state.hosts.some(function (host) { return host.id === hostId; })) {
+        if (editing) {
+          if (hostId !== editingId) {
+            showHostAddError('编辑时不能修改主机标识');
+            return;
+          }
+        } else if (state.hosts.some(function (host) { return host.id === hostId; })) {
           showHostAddError('主机标识「' + hostId + '」已存在，请更换标识');
           $('#host-add-id').focus();
           return;
@@ -1786,7 +1925,7 @@ function ji(i){return i>>>0}function it(i){return i|0}var qi="warn",L=()=>{},V=(
           $('#host-add-username').focus();
           return;
         }
-        if (!password) {
+        if (!password && !editing) {
           showHostAddError('请填写 ESXi 密码');
           $('#host-add-password').focus();
           return;
@@ -1796,26 +1935,29 @@ function ji(i){return i>>>0}function it(i){return i|0}var qi="warn",L=()=>{},V=(
           $('#host-add-api-path').focus();
           return;
         }
-        if (!state.hostPublicKey) {
-          showHostAddError(state.hostAddUnavailable || '缺少用于加密密码的公钥，请刷新页面后重试');
-          return;
-        }
-        var ciphertext;
-        try {
-          var bindingText = [hostId, name, address, portText, apiPath, username, insecure ? 'true' : 'false'].join('\u001f');
-          var bindingHash = bytesToBase64(sha256Bytes(new TextEncoder().encode(bindingText)));
-          var envelope = JSON.stringify({ v: 1, p: password, b: bindingHash });
-          if (new TextEncoder().encode(envelope).length > 190) {
-            showHostAddError('密码过长：页面加密格式还需附加安全绑定元数据，请缩短密码，或使用 tools/configure.py 在服务器本机配置');
+        var ciphertext = '';
+        if (password) {
+          if (!state.hostPublicKey) {
+            showHostAddError(state.hostAddUnavailable || '缺少用于加密密码的公钥，请刷新页面后重试');
             return;
           }
-          ciphertext = rsaOaepEncrypt(envelope, state.hostPublicKey);
-        } catch (encryptErr) {
-          showHostAddError((encryptErr && encryptErr.message) ? encryptErr.message : '密码加密失败，请刷新页面后重试');
-          return;
+          try {
+            var bindingText = [hostId, name, address, portText, apiPath, username, insecure ? 'true' : 'false'].join('\u001f');
+            var bindingHash = bytesToBase64(sha256Bytes(new TextEncoder().encode(bindingText)));
+            var envelope = JSON.stringify({ v: 1, p: password, b: bindingHash });
+            if (new TextEncoder().encode(envelope).length > 190) {
+              showHostAddError('密码过长：页面加密格式还需附加安全绑定元数据，请缩短密码，或使用 tools/configure.py 在服务器本机配置');
+              return;
+            }
+            ciphertext = rsaOaepEncrypt(envelope, state.hostPublicKey);
+          } catch (encryptErr) {
+            showHostAddError((encryptErr && encryptErr.message) ? encryptErr.message : '密码加密失败，请刷新页面后重试');
+            return;
+          }
         }
+        var failureDefault = editing ? '保存主机配置失败' : '添加主机失败';
         var failureMessage = '';
-        var run = await runPlugin('host_add', {
+        var run = await runPlugin(editing ? 'host_edit' : 'host_add', {
           host_id: hostId,
           name: name,
           host: address,
@@ -1827,16 +1969,61 @@ function ji(i){return i>>>0}function it(i){return i|0}var qi="warn",L=()=>{},V=(
         }, null, null, function (_run, result) {
           var raw = (result && result.output) || '';
           var errorLine = raw.split(/\r?\n/).find(function (line) { return line.indexOf('错误：') === 0; });
-          failureMessage = (errorLine ? errorLine.replace(/^错误：\s*/, '') : '') || (result && result.error) || '添加主机失败';
+          failureMessage = (errorLine ? errorLine.replace(/^错误：\s*/, '') : '') || (result && result.error) || failureDefault;
         });
         var result = resultOf(run);
         var ok = run && run.status === 'success' && result.status === 'success';
         if (!ok) {
-          showHostAddError(failureMessage || '添加主机失败');
+          showHostAddError(failureMessage || failureDefault);
           return;
         }
         closeHostAdd();
-        await initHosts(hostId);
+        toast(editing ? 'ESXi 主机配置已保存' : 'ESXi 主机已添加', 'info');
+        await initHosts(editing ? undefined : hostId);
+      }
+
+      async function setDefaultHost(hostId) {
+        if (state.busy) return;
+        var host = hostById(hostId);
+        if (!host || host.default) return;
+        var run = await runPlugin('host_edit', {
+          host_id: host.id,
+          name: host.name || host.id,
+          host: host.address,
+          port: String(host.port),
+          api_path: host.path,
+          username: host.username,
+          password_ciphertext: '',
+          insecure_tls: host.insecure_tls ? 'true' : 'false',
+          make_default: '是'
+        }, null, null);
+        var result = resultOf(run);
+        if (run && run.status === 'success' && result.status === 'success') {
+          toast('已将「' + (host.name || host.id) + '」设为默认主机', 'info');
+          await initHosts();
+        }
+      }
+      async function deleteManagedHost(hostId) {
+        if (state.busy) return;
+        var host = hostById(hostId);
+        if (!host) return;
+        if (state.hosts.length <= 1) {
+          toast('至少保留一台 ESXi 主机', 'error');
+          return;
+        }
+        var label = host.name || host.id;
+        if (!window.confirm('确定删除 ESXi 主机配置「' + label + '」吗？\n\n只删除 OpsDeck 本地配置，不会删除该 ESXi 主机上的虚拟机或数据。')) return;
+        var run = await runPlugin('host_delete', { host_id: hostId, confirm: '是' }, null, null);
+        var result = resultOf(run);
+        if (run && run.status === 'success' && result.status === 'success') {
+          toast('已删除 ESXi 主机配置「' + label + '」', 'info');
+          await initHosts();
+        }
+      }
+      async function enterManagedHost(hostId) {
+        if (state.busy || !hostById(hostId)) return;
+        if (hostId !== state.currentHost) await applyHost(hostId, false);
+        activateTab('overview');
       }
 
       function vmMemoryText(mb) {
@@ -2699,7 +2886,7 @@ function ji(i){return i>>>0}function it(i){return i|0}var qi="warn",L=()=>{},V=(
         }
       }
       function activateTab(tab) {
-        if (tab !== 'overview' && tab !== 'vms') tab = 'overview';
+        if (tab !== 'overview' && tab !== 'vms' && tab !== 'hosts') tab = 'overview';
         document.querySelectorAll('.tab-btn').forEach(function (btn) { btn.classList.toggle('active', btn.dataset.tab === tab); });
         document.querySelectorAll('.panel').forEach(function (panel) { panel.classList.toggle('active', panel.id === 'panel-' + tab); });
         if (tab === 'overview' && !state.loaded.overview) loadOverview();
@@ -2708,6 +2895,7 @@ function ji(i){return i>>>0}function it(i){return i|0}var qi="warn",L=()=>{},V=(
           if (state.overviewText) populateProvisionHints(state.overviewText);
           if (!state.loaded.vms) loadVms();
         }
+        if (tab === 'hosts') renderHostManager();
       }
 
       document.querySelectorAll('.tab-btn').forEach(function (btn) {
@@ -3088,6 +3276,19 @@ function ji(i){return i>>>0}function it(i){return i|0}var qi="warn",L=()=>{},V=(
       $('#host-add-cancel').addEventListener('click', closeHostAdd);
       $('#host-add-overlay').addEventListener('click', function (e) { if (e.target === this) closeHostAdd(); });
       $('#host-add-form').addEventListener('submit', submitHostAdd);
+      $('#host-manage-list').addEventListener('click', function (e) {
+        var button = e.target.closest('button[data-host-enter], button[data-host-edit], button[data-host-default], button[data-host-delete]');
+        if (!button || button.disabled) return;
+        if (button.hasAttribute('data-host-enter')) {
+          enterManagedHost(button.getAttribute('data-host-enter'));
+        } else if (button.hasAttribute('data-host-edit')) {
+          openHostEdit(button.getAttribute('data-host-edit'));
+        } else if (button.hasAttribute('data-host-default')) {
+          setDefaultHost(button.getAttribute('data-host-default'));
+        } else if (button.hasAttribute('data-host-delete')) {
+          deleteManagedHost(button.getAttribute('data-host-delete'));
+        }
+      });
       var hwList = $('#edit-hardware-list');
       if (hwList) {
         hwList.addEventListener('click', function (e) {

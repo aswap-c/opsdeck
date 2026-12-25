@@ -309,6 +309,83 @@ def add_configured_host(entry, path=None):
     return result
 
 
+def _mutable_host_document(path=None):
+    """Return a validated, editable host document with legacy config normalized."""
+    cfg_path = Path(path).expanduser() if path else default_config_path()
+    configured_hosts(cfg_path)  # validate permissions and all currently configured hosts
+    document = _read_config_file(cfg_path)
+    if "hosts" in document:
+        hosts = []
+        for item in document["hosts"]:
+            copied = dict(item)
+            copied["id"] = str(copied.get("id", "")).strip()
+            hosts.append(copied)
+        default_id = str(document.get("default_host", "")).strip() or hosts[0]["id"]
+        return cfg_path, hosts, default_id
+    legacy = dict(document)
+    legacy["id"] = "default"
+    legacy.setdefault("name", str(document.get("name") or "默认主机"))
+    return cfg_path, [legacy], "default"
+
+
+def update_configured_host(host_id, updates, path=None):
+    """Update an existing host without returning its password.
+
+    Only known fields in *updates* are replaced. The stored password is
+    preserved when the caller omits it (for example when only the address or
+    display name changes).
+    """
+    host_id = str(host_id or "").strip()
+    if not HOST_ID_RE.match(host_id):
+        raise ConfigError("主机标识仅允许字母、数字、_ . -，最长 32 字符，例如 esxi-2")
+    cfg_path, hosts, default_id = _mutable_host_document(path)
+    index = next((i for i, item in enumerate(hosts) if item.get("id") == host_id), None)
+    if index is None:
+        raise ConfigError("未找到要编辑的 ESXi 主机「%s」" % host_id)
+    merged = dict(hosts[index])
+    updated = dict(updates or {})
+    updated.pop("id", None)
+    for key in ("name", "scheme", "host", "port", "path", "username", "insecure_tls", "password", "timeout_seconds"):
+        if key in updated:
+            merged[key] = updated[key]
+    merged["id"] = host_id
+    validated = _validate_host_entry(merged, host_id, legacy=False, use_env=False)
+    hosts[index] = validated
+    _write_private_document(cfg_path, {"hosts": hosts, "default_host": default_id})
+    result = dict(validated)
+    result.pop("password", None)
+    return result
+
+
+def set_default_configured_host(host_id, path=None):
+    """Mark an existing ESXi host as the default host."""
+    host_id = str(host_id or "").strip()
+    cfg_path, hosts, default_id = _mutable_host_document(path)
+    if not any(item.get("id") == host_id for item in hosts):
+        raise ConfigError("未找到要设为默认的 ESXi 主机「%s」" % host_id)
+    if default_id != host_id:
+        _write_private_document(cfg_path, {"hosts": hosts, "default_host": host_id})
+    return host_id
+
+
+def remove_configured_host(host_id, path=None):
+    """Remove a configured host, keeping at least one host in the config."""
+    host_id = str(host_id or "").strip()
+    cfg_path, hosts, default_id = _mutable_host_document(path)
+    index = next((i for i, item in enumerate(hosts) if item.get("id") == host_id), None)
+    if index is None:
+        raise ConfigError("未找到要删除的 ESXi 主机「%s」" % host_id)
+    if len(hosts) <= 1:
+        raise ConfigError("至少保留一台 ESXi 主机，无法删除最后一台主机")
+    removed = hosts.pop(index)
+    if default_id == host_id:
+        default_id = hosts[0]["id"]
+    _write_private_document(cfg_path, {"hosts": hosts, "default_host": default_id})
+    result = dict(removed)
+    result.pop("password", None)
+    return result, default_id
+
+
 def _host_key_path(path=None):
     cfg_path = Path(path).expanduser() if path else default_config_path()
     return cfg_path.with_name(cfg_path.name + ".hostkey.pem")
