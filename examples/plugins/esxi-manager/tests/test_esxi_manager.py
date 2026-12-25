@@ -429,6 +429,34 @@ class FakeVmClient:
         raise AssertionError("mutation must not be called")
 
 
+class FakeDatastoreClient:
+    def __init__(self):
+        self.rows = {
+            "ds-2": {
+                "name": val("datastore1"),
+                "summary.type": val("VMFS"),
+                "summary.capacity": val(str(2 * 1024 ** 3)),
+                "summary.freeSpace": val(str(512 * 1024 ** 2)),
+                "summary.accessible": val("true"),
+                "summary.url": val("ds:///vmfs/volumes/example-2/"),
+            },
+            "ds-1": {
+                "name": val("NFS-Share"),
+                "summary.type": val("NFS"),
+                "summary.capacity": val(str(1024 ** 3)),
+                "summary.freeSpace": val(str(1024 ** 3)),
+                "summary.accessible": val("false"),
+                "summary.url": val("ds:///vmfs/volumes/example-1/"),
+            },
+        }
+
+    def datastore_ids(self):
+        return [("Datastore", key) for key in self.rows]
+
+    def retrieve(self, obj_type, ids, paths):
+        return {key: {path: self.rows[key][path] for path in paths if path in self.rows[key]} for key in ids}
+
+
 class ActionSafetyTests(unittest.TestCase):
     def test_confirmation_required_for_power_changes(self):
         client = FakeVmClient()
@@ -558,6 +586,25 @@ class ActionSafetyTests(unittest.TestCase):
         with self.assertRaises(esxi_manager.PluginError) as raised:
             esxi_manager.find_vm(EmptyClient(), "不存在")
         self.assertIn("未找到", str(raised.exception))
+
+    def test_datastores_json_and_text_output(self):
+        client = FakeDatastoreClient()
+        payload = json.loads(esxi_manager.get_datastores(client, {"format": "json"}, {}))
+        self.assertEqual(payload["summary"]["count"], 2)
+        self.assertEqual(payload["summary"]["capacity"], 3 * 1024 ** 3)
+        self.assertEqual(payload["summary"]["used"], 1536 * 1024 ** 2)
+        self.assertEqual(payload["summary"]["free"], 1536 * 1024 ** 2)
+        self.assertEqual(payload["summary"]["used_percent"], 50.0)
+        self.assertEqual([item["name"] for item in payload["datastores"]], ["datastore1", "NFS-Share"])
+        vmfs, nfs = payload["datastores"]
+        self.assertEqual((nfs["type"], nfs["accessible"]), ("NFS", False))
+        self.assertEqual((vmfs["capacity"], vmfs["used"], vmfs["used_percent"]), (2 * 1024 ** 3, 1536 * 1024 ** 2, 75.0))
+        self.assertTrue(vmfs["url"].startswith("ds:///"))
+        text = esxi_manager.get_datastores(client, {}, {})
+        self.assertIn("ESXi 数据存储", text)
+        self.assertIn("NFS-Share", text)
+        self.assertIn("75.0%", text)
+        self.assertIn("50.0%", text)
 
     def test_vm_lifecycle_actions_require_confirmation(self):
         dummy = object()

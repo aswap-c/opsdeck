@@ -2046,9 +2046,17 @@ def get_snapshots(client, params, _config):
 
 # ---------------------------------------------------------------------------- datastores
 
-def get_datastores(client, _params, _config):
+def get_datastores(client, params, _config):
     refs = client.datastore_ids()
     if not refs:
+        if clean(params.get("format", "")).lower() == "json":
+            return json.dumps(
+                {
+                    "datastores": [],
+                    "summary": {"count": 0, "capacity": 0, "used": 0, "free": 0, "percent": "-", "used_percent": None},
+                },
+                ensure_ascii=False,
+            )
         return "当前 ESXi 主机没有数据存储。"
     groups = {}
     for typ, ref in refs:
@@ -2084,6 +2092,7 @@ def get_datastores(client, _params, _config):
                 free = 0
             used = max(0, capacity - free)
             percent = ("%.1f%%" % (used * 100.0 / capacity)) if capacity > 0 else "-"
+            used_percent = round(used * 100.0 / capacity, 1) if capacity > 0 else None
             records.append(
                 {
                     "name": clean(val("name") or ds_id),
@@ -2093,6 +2102,7 @@ def get_datastores(client, _params, _config):
                     "free": free,
                     "used": used,
                     "percent": percent,
+                    "used_percent": used_percent,
                     "url": clean(val("summary.url") or "-"),
                 }
             )
@@ -2100,7 +2110,23 @@ def get_datastores(client, _params, _config):
     total_capacity = sum(item["capacity"] for item in records)
     total_free = sum(item["free"] for item in records)
     total_used = sum(item["used"] for item in records)
-    total_pct = "%.1f%%" % (total_used * 100.0 / total_capacity) if total_capacity > 0 else "-"
+    total_used_percent = round(total_used * 100.0 / total_capacity, 1) if total_capacity > 0 else None
+    total_pct = ("%.1f%%" % total_used_percent) if total_used_percent is not None else "-"
+    if clean(params.get("format", "")).lower() == "json":
+        return json.dumps(
+            {
+                "datastores": records,
+                "summary": {
+                    "count": len(records),
+                    "capacity": total_capacity,
+                    "used": total_used,
+                    "free": total_free,
+                    "percent": total_pct,
+                    "used_percent": total_used_percent,
+                },
+            },
+            ensure_ascii=False,
+        )
     rows = [
         [
             item["name"],

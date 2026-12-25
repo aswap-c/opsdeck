@@ -279,6 +279,33 @@
       .ov-hero-uptime { flex: 1 1 100%; min-width: 0; padding: 8px 0 0; border-left: 0; border-top: 1px solid #dbe6fb; }
     }
 
+    /* 数据存储 */
+    .ds-panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .ds-panel-head .panel-sub { margin-bottom: 0; }
+    .ds-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 14px; }
+    .ds-loading { margin-top: 14px; }
+    .ds-table-wrap { margin-top: 14px; overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; background: #fff; }
+    .ds-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    .ds-table th { padding: 10px 12px; text-align: left; white-space: nowrap; background: #f7faff; color: var(--text-3); font-weight: 650; border-bottom: 1px solid var(--border); }
+    .ds-table td { padding: 11px 12px; vertical-align: middle; border-bottom: 1px solid #edf2f9; }
+    .ds-table tbody tr:last-child td { border-bottom: none; }
+    .ds-table tbody tr:hover td { background: #fbfdff; }
+    .ds-name { display: block; color: var(--text); font-size: 13px; font-weight: 650; overflow-wrap: anywhere; }
+    .ds-url { display: block; margin-top: 3px; color: var(--text-3); font-size: 11px; overflow-wrap: anywhere; }
+    .ds-status { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; background: #ecfdf5; color: #047857; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+    .ds-status::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+    .ds-status.offline { background: #fef2f2; color: #b91c1c; }
+    .ds-usage { display: flex; align-items: center; gap: 8px; min-width: 130px; }
+    .ds-usage-bar { flex: 1 1 auto; min-width: 70px; height: 7px; overflow: hidden; border-radius: 999px; background: #edf2f9; }
+    .ds-usage-fill { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #4f6ef7, #2aa9b7); }
+    .ds-usage-fill.warn { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
+    .ds-usage-fill.danger { background: linear-gradient(90deg, #ef4444, #f87171); }
+    .ds-usage-text { min-width: 43px; text-align: right; color: var(--text-2); font-variant-numeric: tabular-nums; }
+    .ds-foot { margin-top: 10px; color: var(--text-3); font-size: 12px; line-height: 1.6; }
+    .ds-summary .stat-value { font-size: 18px; }
+    @media (max-width: 900px) { .ds-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 560px) { .ds-summary { grid-template-columns: 1fr; } }
+
     /* 虚拟机：左侧清单 + 右侧状态 / 管理详情（ESXi Host Client 风格） */
     #panel-vms { padding: 0; overflow: hidden; }
     .vm-explorer { display: flex; min-height: 560px; }
@@ -586,6 +613,7 @@
     <nav class="tabs" aria-label="ESXi 管理功能">
       <button type="button" class="tab-btn active" data-tab="overview">主机概览</button>
       <button type="button" class="tab-btn" data-tab="vms">虚拟机</button>
+      <button type="button" class="tab-btn" data-tab="datastores">数据存储</button>
     </nav>
 
     <main>
@@ -649,6 +677,29 @@
             <div class="vm-detail-content" id="vm-detail-content" style="display:none"></div>
           </div>
         </div>
+      </section>
+
+      <section class="panel" id="panel-datastores">
+        <div class="ds-panel-head">
+          <div>
+            <h2 class="panel-title">数据存储</h2>
+            <p class="panel-sub">查看当前 ESXi 主机的数据存储名称、类型、容量、已用 / 可用空间与使用率。</p>
+          </div>
+          <button type="button" class="btn primary run-btn" id="datastore-refresh-btn">刷新</button>
+        </div>
+        <div class="ds-summary" id="datastore-summary"></div>
+        <div class="ov-loading" id="datastore-loading"><span class="spinner"></span>正在读取数据存储…</div>
+        <div class="ov-error notice" id="datastore-error" hidden></div>
+        <div class="notice" id="datastore-empty" hidden>当前 ESXi 主机没有数据存储。</div>
+        <div class="ds-table-wrap" id="datastore-table-wrap" hidden>
+          <table class="ds-table">
+            <thead>
+              <tr><th>名称</th><th>类型</th><th>容量</th><th>已用</th><th>可用</th><th>使用率</th><th>状态</th></tr>
+            </thead>
+            <tbody id="datastore-list"></tbody>
+          </table>
+        </div>
+        <div class="ds-foot" id="datastore-foot"></div>
       </section>
 
       <section class="panel" id="panel-hosts">
@@ -950,8 +1001,9 @@ function ji(i){return i>>>0}function it(i){return i|0}var qi="warn",L=()=>{},V=(
       var STATE_KEY = 'esxi-manager';
       var state = {
         busy: false,
-        loaded: { overview: false, vms: false },
+        loaded: { overview: false, vms: false, datastores: false },
         vms: [],
+        datastoreData: null,
         selectedVmName: '',
         vmDetail: null,
         snapshotData: null,
@@ -1701,10 +1753,124 @@ function ji(i){return i>>>0}function it(i){return i|0}var qi="warn",L=()=>{},V=(
           }
         });
       }
+      function datastoreUsageClass(percent) {
+        return percent >= 90 ? ' danger' : (percent >= 75 ? ' warn' : '');
+      }
+      function renderDatastorePage(data) {
+        var list = $('#datastore-list');
+        var wrap = $('#datastore-table-wrap');
+        var summaryEl = $('#datastore-summary');
+        var empty = $('#datastore-empty');
+        var foot = $('#datastore-foot');
+        if (!list || !wrap) return;
+        var rows = data && Array.isArray(data.datastores) ? data.datastores : [];
+        var summary = data && data.summary ? data.summary : {};
+        var totalCount = Number(summary.count);
+        if (!isFinite(totalCount)) totalCount = rows.length;
+        var capacity = Number(summary.capacity) || 0;
+        var used = Number(summary.used) || 0;
+        var free = Number(summary.free) || 0;
+        var usedPercent = summary.used_percent === null || summary.used_percent === undefined
+          ? (capacity > 0 ? used * 100 / capacity : null) : Number(summary.used_percent);
+        if (usedPercent !== null && !isFinite(usedPercent)) usedPercent = null;
+        var accessibleCount = rows.filter(function (item) { return item.accessible === true; }).length;
+        var typeCounts = {};
+        rows.forEach(function (item) {
+          var type = String(item.type || '-');
+          typeCounts[type] = (typeCounts[type] || 0) + 1;
+        });
+        var typeText = Object.keys(typeCounts).sort().map(function (type) { return type + ' ' + typeCounts[type] + ' 个'; }).join(' · ') || '-';
+        if (summaryEl) {
+          summaryEl.innerHTML =
+            '<div class="stat"><div class="stat-label">数据存储</div><div class="stat-value">' + escHtml(totalCount) + '</div><div class="stat-sub">可访问 ' + accessibleCount + ' 个</div></div>' +
+            '<div class="stat"><div class="stat-label">总容量</div><div class="stat-value">' + escHtml(ovFormatBytes(capacity)) + '</div><div class="stat-sub">' + escHtml(typeText) + '</div></div>' +
+            '<div class="stat"><div class="stat-label">已用</div><div class="stat-value">' + escHtml(ovFormatBytes(used)) + '</div><div class="stat-sub">使用率 ' + (usedPercent === null ? '-' : escHtml(usedPercent.toFixed(1)) + '%') + '</div></div>' +
+            '<div class="stat"><div class="stat-label">可用</div><div class="stat-value">' + escHtml(ovFormatBytes(free)) + '</div><div class="stat-sub">剩余空间</div></div>';
+        }
+        wrap.hidden = !rows.length;
+        if (empty) empty.hidden = !!rows.length;
+        if (foot) {
+          foot.textContent = rows.length
+            ? '共 ' + totalCount + ' 个数据存储 · 总容量 ' + ovFormatBytes(capacity) + ' · 已用 ' + ovFormatBytes(used) + ' · 可用 ' + ovFormatBytes(free)
+            : '';
+        }
+        if (!rows.length) {
+          list.innerHTML = '';
+          return;
+        }
+        list.innerHTML = rows.map(function (item) {
+          var itemCapacity = Number(item.capacity) || 0;
+          var itemUsed = Number(item.used) || 0;
+          var percent = item.used_percent === null || item.used_percent === undefined
+            ? (itemCapacity > 0 ? itemUsed * 100 / itemCapacity : null) : Number(item.used_percent);
+          if (percent !== null && !isFinite(percent)) percent = null;
+          var safe = percent === null ? 0 : Math.max(0, Math.min(100, percent));
+          var url = item.url && item.url !== '-' ? '<span class="ds-url">' + escHtml(item.url) + '</span>' : '';
+          return '<tr>' +
+            '<td><span class="ds-name">' + escHtml(item.name || '-') + '</span>' + url + '</td>' +
+            '<td>' + escHtml(item.type || '-') + '</td>' +
+            '<td>' + escHtml(ovFormatBytes(itemCapacity)) + '</td>' +
+            '<td>' + escHtml(ovFormatBytes(itemUsed)) + '</td>' +
+            '<td>' + escHtml(ovFormatBytes(Number(item.free) || 0)) + '</td>' +
+            '<td><div class="ds-usage"><div class="ds-usage-bar"><span class="ds-usage-fill' + datastoreUsageClass(percent) + '" style="width:' + safe.toFixed(1) + '%"></span></div><span class="ds-usage-text">' + (percent === null ? '-' : escHtml(percent.toFixed(1)) + '%') + '</span></div></td>' +
+            '<td><span class="ds-status' + (item.accessible ? '' : ' offline') + '">' + (item.accessible ? '可访问' : '不可访问') + '</span></td>' +
+          '</tr>';
+        }).join('');
+      }
+      function loadDatastores() {
+        if (state.busy) return null;
+        var loading = $('#datastore-loading');
+        var errorBox = $('#datastore-error');
+        var empty = $('#datastore-empty');
+        var wrap = $('#datastore-table-wrap');
+        var summaryEl = $('#datastore-summary');
+        var host = state.currentHost;
+        if (loading) loading.hidden = false;
+        if (errorBox) { errorBox.hidden = true; errorBox.innerHTML = ''; }
+        if (empty) empty.hidden = true;
+        if (wrap) wrap.hidden = true;
+        if (summaryEl) summaryEl.innerHTML = '';
+        var pending = runPlugin('datastores', { format: 'json' }, null, function (_run, result) {
+          if (host !== state.currentHost) return;
+          var data;
+          try {
+            data = JSON.parse(result.output || '');
+          } catch (err) {
+            if (loading) loading.hidden = true;
+            if (errorBox) {
+              errorBox.hidden = false;
+              errorBox.innerHTML = '<strong>读取数据存储失败</strong><span>数据解析失败</span>';
+            }
+            setStatus('执行失败', 'error');
+            return;
+          }
+          state.datastoreData = data;
+          state.loaded.datastores = true;
+          renderDatastorePage(data);
+          if (loading) loading.hidden = true;
+        }, function (_run, result) {
+          if (host !== state.currentHost) return;
+          if (loading) loading.hidden = true;
+          if (errorBox) {
+            var raw = (result && result.output) || '';
+            var errorLine = raw.split(/\r?\n/).find(function (line) { return line.indexOf('错误：') === 0; });
+            var message = (errorLine ? errorLine.replace(/^错误：\s*/, '') : '') || (result && result.error) || '读取数据存储失败';
+            errorBox.hidden = false;
+            errorBox.innerHTML = '<strong>读取数据存储失败</strong><span>' + escHtml(message) + '</span>';
+          }
+        });
+        if (pending && pending.then) {
+          pending.then(function (run) {
+            if (!run && host === state.currentHost && loading) loading.hidden = true;
+          });
+        }
+        return pending;
+      }
       function resetHostScopedState() {
         closeVmOps();
         closeEditAdd();
-        state.loaded = { overview: false, vms: false };
+        state.loaded = { overview: false, vms: false, datastores: false };
+        state.datastoreData = null;
         state.vms = [];
         state.selectedVmName = '';
         state.vmDetail = null;
@@ -1740,6 +1906,20 @@ function ji(i){return i>>>0}function it(i){return i|0}var qi="warn",L=()=>{},V=(
         if (rawOutput) { rawOutput.textContent = ''; rawOutput.className = 'output'; rawOutput.style.display = ''; }
         var updated = $('#overview-updated');
         if (updated) updated.textContent = '';
+        var dsSummary = $('#datastore-summary');
+        if (dsSummary) dsSummary.innerHTML = '';
+        var dsList = $('#datastore-list');
+        if (dsList) dsList.innerHTML = '';
+        var dsWrap = $('#datastore-table-wrap');
+        if (dsWrap) dsWrap.hidden = true;
+        var dsEmpty = $('#datastore-empty');
+        if (dsEmpty) dsEmpty.hidden = true;
+        var dsError = $('#datastore-error');
+        if (dsError) { dsError.hidden = true; dsError.innerHTML = ''; }
+        var dsLoading = $('#datastore-loading');
+        if (dsLoading) dsLoading.hidden = false;
+        var dsFoot = $('#datastore-foot');
+        if (dsFoot) dsFoot.textContent = '';
       }
 
       async function applyHost(hostId, initial) {
@@ -1753,6 +1933,7 @@ function ji(i){return i>>>0}function it(i){return i|0}var qi="warn",L=()=>{},V=(
         var activeTab = activeBtn && activeBtn.dataset ? activeBtn.dataset.tab : 'overview';
         await loadOverview();
         if (activeTab === 'vms' && !state.loaded.vms) await loadVms();
+        if (activeTab === 'datastores' && !state.loaded.datastores) await loadDatastores();
       }
 
       async function initHosts(preferredHostId) {
@@ -2906,7 +3087,7 @@ function ji(i){return i>>>0}function it(i){return i|0}var qi="warn",L=()=>{},V=(
         if (state.busy) return;
         if (!state.hostManagerOpen) {
           var active = document.querySelector('.tab-btn.active');
-          state.hostManagerReturnTab = active && active.dataset.tab === 'vms' ? 'vms' : 'overview';
+          state.hostManagerReturnTab = active && (active.dataset.tab === 'vms' || active.dataset.tab === 'datastores') ? active.dataset.tab : 'overview';
         }
         state.hostManagerOpen = true;
         var tabs = $('.tabs');
@@ -2919,10 +3100,10 @@ function ji(i){return i>>>0}function it(i){return i|0}var qi="warn",L=()=>{},V=(
       }
       function closeHostManager() {
         if (!state.hostManagerOpen || state.busy) return;
-        activateTab(state.hostManagerReturnTab === 'vms' ? 'vms' : 'overview');
+        activateTab(state.hostManagerReturnTab === 'vms' || state.hostManagerReturnTab === 'datastores' ? state.hostManagerReturnTab : 'overview');
       }
       function activateTab(tab) {
-        if (tab !== 'overview' && tab !== 'vms') tab = 'overview';
+        if (tab !== 'overview' && tab !== 'vms' && tab !== 'datastores') tab = 'overview';
         leaveHostManagerView();
         document.querySelectorAll('.tab-btn').forEach(function (btn) { btn.classList.toggle('active', btn.dataset.tab === tab); });
         document.querySelectorAll('.panel').forEach(function (panel) { panel.classList.toggle('active', panel.id === 'panel-' + tab); });
@@ -2932,12 +3113,14 @@ function ji(i){return i>>>0}function it(i){return i|0}var qi="warn",L=()=>{},V=(
           if (state.overviewText) populateProvisionHints(state.overviewText);
           if (!state.loaded.vms) loadVms();
         }
+        if (tab === 'datastores' && !state.loaded.datastores) loadDatastores();
       }
 
       document.querySelectorAll('.tab-btn').forEach(function (btn) {
         btn.addEventListener('click', function () { activateTab(btn.dataset.tab); });
       });
       $('#overview-refresh-btn').addEventListener('click', loadOverview);
+      $('#datastore-refresh-btn').addEventListener('click', loadDatastores);
       $('#host-select').addEventListener('change', function () {
         var nextHost = this.value;
         if (nextHost) applyHost(nextHost, false);
