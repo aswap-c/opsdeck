@@ -99,6 +99,29 @@ const run = await window.parent.OpsDeckPlugins.runAction(
 
   桥接 v1 还提供 `window.parent.OpsDeckPlugins.toast(message, type)` 用于显示宿主提示、`refreshPlugins()` 刷新插件导航。宿主保证在加载插件页面前已注入该对象。
 
+需要长连接画面的插件页面（例如虚拟机远程控制台）可使用：
+
+```js
+const socket = window.parent.OpsDeckPlugins.openActionSocket(
+  'esxi-manager',          // 插件 id
+  'vm_console_ticket',     // 返回连接凭证的动作 id
+  { vm_name: 'my-vm' }     // 按动作字段校验的参数
+);
+const rfb = new RFB(targetElement, socket); // noVNC 等客户端可直接接收原始 WebSocket
+```
+
+`openActionSocket(pluginId, actionId, params)` 会以管理员权限运行该 `local` 插件的瞬时动作，并要求动作输出如下 JSON：
+
+```json
+{
+  "websocket_url": "wss://esxi.example.com:443/ticket/...",
+  "protocols": ["binary"],
+  "insecure_tls": true
+}
+```
+
+平台随后由 OpsDeck 服务端建立并维护到 `websocket_url` 的 WebSocket 隧道（`binary` 子协议），返回给页面的 `WebSocket` 可直接交给 noVNC 等客户端。浏览器无法直接访问 `websocket_url` 或读取连接票据；上游 TLS 校验策略由动作结果中的 `insecure_tls` 指定。该入口仅管理员可调用；瞬时动作不会写入插件运行记录，连接成功会写入一条「打开虚拟机控制台」审计。远程控制台需要页面处于安全上下文（HTTPS 或 localhost）才能正常使用 noVNC。
+
 ## 3. 插件包规范
 
 ### 3.1 上传形式

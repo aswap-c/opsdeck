@@ -7212,6 +7212,18 @@
         body: { action_id: actionId, params: params || {} }
       });
     },
+    openActionSocket: function (pluginKey, actionId, params) {
+      const plugin = pluginNavPlugins.find(function (p) { return p.key === pluginKey; }) ||
+        pluginState.plugins.find(function (p) { return p.key === pluginKey && canUsePlugin(p); });
+      if (!plugin) throw new Error('插件不存在或已停用');
+      const query = new URLSearchParams({
+        action_id: actionId || '',
+        params: JSON.stringify(params || {}),
+        token: state.token || ''
+      });
+      const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+      return new WebSocket(proto + '://' + location.host + '/api/plugins/' + plugin.id + '/console?' + query.toString(), ['binary']);
+    },
     refreshPlugins: async function () {
       await loadPluginNavPlugins();
       refreshPluginNavDom();

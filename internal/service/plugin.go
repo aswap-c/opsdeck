@@ -912,6 +912,44 @@ func uniquePluginHostIDs(ids []uint) []uint {
 	return out
 }
 
+// RunLocalEphemeral runs a local plugin action without persisting its result.
+// It is reserved for short-lived connection credentials such as console tickets,
+// which must not be copied into the plugin run history.
+func (s *PluginService) RunLocalEphemeral(p *model.Plugin, actionID string, rawParams map[string]string) (PluginRunResult, error) {
+	if p == nil {
+		return PluginRunResult{}, errors.New("插件不存在")
+	}
+	if !p.Enabled {
+		return PluginRunResult{}, errors.New("插件已停用")
+	}
+	manifest, err := ParsePluginManifest(p.ManifestJSON)
+	if err != nil {
+		return PluginRunResult{}, errors.New("插件清单损坏，请重新安装插件")
+	}
+	if manifest.Type != model.PluginTypeLocal {
+		return PluginRunResult{}, errors.New("仅本地插件支持控制台连接")
+	}
+	var action *PluginAction
+	for i := range manifest.Actions {
+		if manifest.Actions[i].ID == actionID {
+			action = &manifest.Actions[i]
+			break
+		}
+	}
+	if action == nil {
+		return PluginRunResult{}, errors.New("插件动作不存在")
+	}
+	params, err := resolvePluginParams(action.Fields, rawParams)
+	if err != nil {
+		return PluginRunResult{}, err
+	}
+	timeout := time.Duration(action.TimeoutSeconds) * time.Second
+	if timeout <= 0 {
+		timeout = defaultPluginActionTimeoutSecs * time.Second
+	}
+	return s.runLocal(p, *action, params, timeout), nil
+}
+
 // Run 执行插件的指定动作并保存运行记录。
 func (s *PluginService) Run(p *model.Plugin, actionID string, rawParams map[string]string, hostIDs []uint, operator, role string) (*model.PluginRun, []PluginRunResult, error) {
 	if p == nil {

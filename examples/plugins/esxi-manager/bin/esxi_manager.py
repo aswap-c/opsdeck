@@ -8,6 +8,7 @@ import json
 import sys
 import unicodedata
 from datetime import datetime, timezone
+from urllib.parse import quote, urlsplit
 
 from esxi_client import (
     HOST_ID_RE,
@@ -1177,6 +1178,47 @@ def get_clone_vm(client, params, _config):
     return "\n".join(lines)
 
 
+def get_vm_console_ticket(client, params, config):
+    """Create a short-lived WebMKS ticket for the platform-side console proxy."""
+    vm = find_vm(client, params.get("vm_name", ""))
+    state = vm_field(vm, "runtime.powerState")
+    if state != "poweredOn":
+        raise PluginError(
+            "虚拟机开机后才能打开控制台「%s」（当前电源状态：%s）" % (vm["name"], power_label(state))
+        )
+    ticket = client.acquire_ticket(vm["id"], "webmks")
+    ticket_value = clean(ticket.get("ticket", ""))
+    if not ticket_value:
+        raise PluginError("ESXi 未返回可用的控制台连接票据")
+
+    path = ""
+    raw_url = clean(ticket.get("url", ""))
+    if raw_url:
+        parsed = urlsplit(raw_url)
+        if parsed.path.startswith("/ticket/"):
+            path = parsed.path
+    if not path:
+        path = "/ticket/" + quote(ticket_value, safe="")
+
+    host = clean(config.get("host", ""))
+    if not host:
+        raise PluginError("未配置 ESXi 主机地址")
+    try:
+        port = int(clean(ticket.get("port", "")) or config.get("port") or 443)
+    except (TypeError, ValueError):
+        port = int(config.get("port") or 443)
+    host_for_url = "[%s]" % host if host.count(":") > 1 else host
+    return json.dumps(
+        {
+            "vm_name": vm["name"],
+            "websocket_url": "wss://%s:%d%s" % (host_for_url, port, path),
+            "protocols": ["binary"],
+            "insecure_tls": bool(config.get("insecure_tls", True)),
+        },
+        ensure_ascii=False,
+    )
+
+
 def get_reconfigure_vm(client, params, _config):
     require_confirm(params)
     row = find_vm(client, params.get("vm_name", ""))
@@ -1991,6 +2033,7 @@ ACTIONS = {
     "vm_power": get_vm_power,
     "create_vm": get_create_vm,
     "clone_vm": get_clone_vm,
+    "vm_console_ticket": get_vm_console_ticket,
     "reconfigure_vm": get_reconfigure_vm,
     "register_vm": get_register_vm,
     "unregister_vm": get_unregister_vm,
@@ -2003,7 +2046,7 @@ ACTIONS = {
 
 def main():
     if len(sys.argv) != 2 or sys.argv[1] not in ACTIONS:
-        print("错误：用法 esxi_manager.py <host_list|host_add|overview|list_vms|vm_inventory|vm_detail|vm_power|snapshot_data|snapshots|datastores|guest_os_list|create_vm|clone_vm|reconfigure_vm|register_vm|unregister_vm|delete_vm>", file=sys.stderr)
+        print("错误：用法 esxi_manager.py <host_list|host_add|overview|list_vms|vm_inventory|vm_detail|vm_power|vm_console_ticket|snapshot_data|snapshots|datastores|guest_os_list|create_vm|clone_vm|reconfigure_vm|register_vm|unregister_vm|delete_vm>", file=sys.stderr)
         return 2
     action = sys.argv[1]
     try:

@@ -273,6 +273,7 @@ docker run -d --name opsdeck -p 8080:8080 \
 | POST | `/api/plugins` | 上传并安装 / 升级插件（multipart `file`，支持 `.zip` 或 `.json`，最大 20 MiB；仅 admin） |
 | PUT/DELETE | `/api/plugins/:id` | 启用 / 停用插件（`{enabled}`） / 卸载插件（删除文件、记录与运行历史；仅 admin） |
 | POST | `/api/plugins/:id/run` | 运行插件动作（`{action_id, params, host_ids?}`；远程动作 admin / operator，本地动作仅 admin） |
+| GET | `/api/plugins/:id/console?action_id=&params=&token=` | WebSocket 控制台代理：瞬时执行本地插件动作并由服务端中转连接（admin；不保存该动作的插件运行记录） |
 | GET | `/api/plugins/runs` | 插件运行记录列表（`page` / `page_size` / `plugin_id`） |
 | GET | `/api/plugins/runs/:id` | 插件运行详情（含参数 `params` 与各目标结果 `results`） |
 | GET | `/api/settings` | 读取系统设置（含 `operation_record_retention_days`、`operation_record_total`、`session_idle_timeout_minutes`；仅 admin） |

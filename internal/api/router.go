@@ -106,6 +106,7 @@ func NewRouter(cfg *config.Config, db *gorm.DB, execSvc *service.ExecService, de
 		pluginAdmin := api.Group("/plugins")
 		pluginAdmin.Use(middleware.RequireRole(model.RoleAdmin))
 		{
+			pluginAdmin.GET("/:id/console", h.pluginConsole)
 			pluginAdmin.POST("", h.uploadPlugin)
 			pluginAdmin.PUT("/:id", h.updatePlugin)
 			pluginAdmin.DELETE("/:id", h.deletePlugin)

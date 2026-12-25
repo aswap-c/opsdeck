@@ -266,6 +266,29 @@ class SoapRequestTests(unittest.TestCase):
         self.assertIn("ConsolidateVMDisks_Task", client.bodies[-1])
         self.assertEqual(client.waited[-1], ("task-1", 55))
 
+    def test_acquire_console_ticket_request(self):
+        class TicketClient(RecordingClient):
+            def _request(self, body):
+                self.bodies.append(body)
+                return ET.fromstring(
+                    '<AcquireTicketResponse xmlns="urn:vim25"><returnval>'
+                    "<ticket>ticket-abc</ticket><port>443</port>"
+                    "<url>wss://localhost.localdomain:443/ticket/ticket-abc</url>"
+                    "<sslThumbprint>AA</sslThumbprint>"
+                    "</returnval></AcquireTicketResponse>"
+                )
+
+        client = TicketClient()
+        ticket = client.acquire_ticket("6", "webmks")
+        body = client.bodies[-1]
+        self.assertIn("<urn:AcquireTicket>", body)
+        self.assertIn('<urn:_this type="VirtualMachine">6</urn:_this>', body)
+        self.assertIn("<urn:ticketType>webmks</urn:ticketType>", body)
+        self.assertEqual(ticket["ticket"], "ticket-abc")
+        self.assertEqual(ticket["port"], "443")
+        self.assertEqual(ticket["url"], "wss://localhost.localdomain:443/ticket/ticket-abc")
+        self.assertEqual(ticket["ssl_thumbprint"], "AA")
+
     def test_wait_task_success_and_error(self):
         client = EsxiClient(
             {
@@ -489,6 +512,43 @@ class ActionSafetyTests(unittest.TestCase):
             self.assertEqual(out["count"], 2)
             self.assertEqual(out["snapshots"][0]["ref"], "snapshot-1")
             self.assertTrue(out["snapshots"][0]["is_current"])
+
+    def test_vm_console_ticket_action(self):
+        client = mock.Mock()
+        client.acquire_ticket.return_value = {
+            "ticket": "ticket-abc",
+            "url": "wss://localhost.localdomain:443/ticket/ticket-abc",
+            "port": "443",
+        }
+        row = {
+            "id": "6",
+            "name": "测试虚拟机",
+            "values": {"runtime.powerState": val("poweredOn")},
+        }
+        with mock.patch.object(esxi_manager, "find_vm", return_value=row):
+            output = json.loads(
+                esxi_manager.get_vm_console_ticket(
+                    client,
+                    {"vm_name": "测试虚拟机"},
+                    {"host": "192.0.2.10", "port": 443, "insecure_tls": True},
+                )
+            )
+        client.acquire_ticket.assert_called_once_with("6", "webmks")
+        self.assertEqual(output["websocket_url"], "wss://192.0.2.10:443/ticket/ticket-abc")
+        self.assertEqual(output["protocols"], ["binary"])
+        self.assertTrue(output["insecure_tls"])
+
+    def test_vm_console_ticket_requires_running_vm(self):
+        client = mock.Mock()
+        row = {
+            "id": "6",
+            "name": "测试虚拟机",
+            "values": {"runtime.powerState": val("poweredOff")},
+        }
+        with mock.patch.object(esxi_manager, "find_vm", return_value=row):
+            with self.assertRaises(esxi_manager.PluginError):
+                esxi_manager.get_vm_console_ticket(client, {"vm_name": "测试虚拟机"}, {"host": "192.0.2.10"})
+        client.acquire_ticket.assert_not_called()
 
     def test_unknown_vm_returns_plugin_error(self):
         class EmptyClient:

@@ -813,6 +813,23 @@ class EsxiClient:
             % (method, xml_escape(vm_id), method)
         )
 
+    def acquire_ticket(self, vm_id, ticket_type="webmks"):
+        """Return a one-time console ticket; the caller must not log or persist it."""
+        response = self._request(
+            '<urn:AcquireTicket><urn:_this type="VirtualMachine">%s</urn:_this>'
+            "<urn:ticketType>%s</urn:ticketType></urn:AcquireTicket>"
+            % (xml_escape(vm_id), xml_escape(ticket_type))
+        )
+        value = _first(response, "returnval")
+        if value is None:
+            raise EsxiError("ESXi 未返回虚拟机控制台票据")
+        return {
+            "ticket": _text(value, "ticket"),
+            "url": _text(value, "url"),
+            "port": _text(value, "port"),
+            "ssl_thumbprint": _text(value, "sslThumbprint"),
+        }
+
     def create_vm(
         self,
         folder_ref,
