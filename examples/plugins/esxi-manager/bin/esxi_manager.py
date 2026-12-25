@@ -972,9 +972,9 @@ def parse_yes_no(value, label):
     return value == "是"
 
 
-def require_confirm(params):
+def require_confirm(params, message="该操作会创建、修改或删除虚拟机，请先将「确认执行」设为「是」再执行"):
     if clean(params.get("confirm") or "否") != "是":
-        raise PluginError("该操作会创建、修改或删除虚拟机，请先将「确认执行」设为「是」再执行")
+        raise PluginError(message)
 
 
 def find_datastore(client, name):
@@ -2046,7 +2046,137 @@ def get_snapshots(client, params, _config):
 
 # ---------------------------------------------------------------------------- datastores
 
-def get_datastores(client, params, _config):
+DATASTORE_FILE_TYPE_LABELS = {
+    "FolderFileInfo": "文件夹",
+    "IsoImageFileInfo": "ISO 镜像",
+    "VmDiskFileInfo": "虚拟磁盘",
+    "VmConfigFileInfo": "虚拟机配置",
+    "VmLogFileInfo": "日志文件",
+    "VmNvramFileInfo": "虚拟 NVRAM",
+    "VmTemplateFileInfo": "模板文件",
+    "FloppyImageFileInfo": "软盘镜像",
+    "FileInfo": "文件",
+}
+
+
+def normalize_datastore_path(value, allow_empty=True, label="数据存储路径"):
+    """Normalize a path relative to a datastore root and reject traversal/system paths."""
+    raw = str(value if value is not None else "").strip()
+    if "\\" in raw or any(ord(ch) < 32 for ch in raw):
+        raise PluginError("%s包含非法字符" % label)
+    raw = raw.strip("/")
+    parts = [part for part in raw.split("/") if part not in ("", ".")]
+    if any(part == ".." for part in parts):
+        raise PluginError("%s不能包含 .." % label)
+    if any(part.startswith(".") for part in parts):
+        raise PluginError("%s不能指向以 . 开头的系统隐藏文件或目录" % label)
+    if not parts and not allow_empty:
+        raise PluginError("请填写%s" % label)
+    return "/".join(parts)
+
+
+def validate_datastore_entry_name(value, label="名称"):
+    name = str(value if value is not None else "").strip()
+    if not name:
+        raise PluginError("请填写%s" % label)
+    if name in (".", "..") or name.startswith("."):
+        raise PluginError("%s不能以 . 开头" % label)
+    if any(ch in name for ch in ("/", "\\", "\\x00", "[", "]")):
+        raise PluginError("%s不能包含 / \\ [ ] 或控制字符" % label)
+    if any(ord(ch) < 32 for ch in name):
+        raise PluginError("%s不能包含控制字符" % label)
+    if len(name) > 200:
+        raise PluginError("%s最多 200 个字符" % label)
+    return name
+
+
+def datastore_full_path(datastore_name, relative_path=""):
+    if relative_path:
+        return "[%s] %s" % (datastore_name, relative_path)
+    return "[%s]" % datastore_name
+
+
+def get_datastore_browse(client, params, _config):
+    _ref, datastore_name = find_datastore(client, params.get("datastore", ""))
+    path = normalize_datastore_path(params.get("path", ""), allow_empty=True, label="文件夹路径")
+    try:
+        raw_entries = client.datastore_search(datastore_name, path)
+    except EsxiError as exc:
+        message = str(exc)
+        if "was not found" in message or "FileNotFound" in message:
+            raise PluginError("数据存储文件夹不存在：[%s] %s" % (datastore_name, path or "/"))
+        raise
+    entries = []
+    for item in raw_entries:
+        name = str(item.get("name") or "")
+        if not name or name in (".", "..") or name.startswith("."):
+            # VMFS metadata folders such as .sdd.sf are system files and are hidden from management.
+            continue
+        kind = "folder" if item.get("kind") == "folder" else "file"
+        raw_type = str(item.get("xsi_type") or "")
+        size = None if kind == "folder" else item.get("size")
+        if kind != "folder" and size is None:
+            size = 0
+        entries.append(
+            {
+                "name": name,
+                "path": (path + "/" + name) if path else name,
+                "kind": kind,
+                "type": raw_type or ("FolderFileInfo" if kind == "folder" else "FileInfo"),
+                "type_label": DATASTORE_FILE_TYPE_LABELS.get(raw_type, "文件夹" if kind == "folder" else "文件"),
+                "size": size,
+                "modified": str(item.get("modified") or ""),
+            }
+        )
+    entries.sort(key=lambda item: (0 if item["kind"] == "folder" else 1, item["name"].lower()))
+    return json.dumps(
+        {
+            "datastore": datastore_name,
+            "path": path,
+            "entries": entries,
+        },
+        ensure_ascii=False,
+    )
+
+
+def get_datastore_mkdir(client, params, _config):
+    require_confirm(params, "创建文件夹前请先将「确认执行」设为「是」再执行")
+    _ref, datastore_name = find_datastore(client, params.get("datastore", ""))
+    parent = normalize_datastore_path(params.get("path", ""), allow_empty=True, label="父文件夹路径")
+    name = validate_datastore_entry_name(params.get("name", ""), "文件夹名称")
+    target = (parent + "/" + name) if parent else name
+    client.datastore_make_directory(datastore_full_path(datastore_name, target))
+    return "已创建文件夹：[%s] %s" % (datastore_name, target)
+
+
+def get_datastore_delete(client, params, _config):
+    require_confirm(params, "删除数据存储文件会永久删除数据，请先将「确认执行」设为「是」再执行")
+    _ref, datastore_name = find_datastore(client, params.get("datastore", ""))
+    path = normalize_datastore_path(params.get("path", ""), allow_empty=False, label="要删除的文件路径")
+    client.datastore_delete(datastore_full_path(datastore_name, path))
+    return "已删除：[%s] %s" % (datastore_name, path)
+
+
+def get_datastore_move(client, params, _config):
+    require_confirm(params, "移动或重命名文件前请先将「确认执行」设为「是」再执行")
+    _src_ref, source_datastore = find_datastore(client, params.get("source_datastore", "") or params.get("datastore", ""))
+    source_path = normalize_datastore_path(params.get("source_path", ""), allow_empty=False, label="源文件路径")
+    _dst_ref, dest_datastore = find_datastore(client, params.get("dest_datastore", "") or source_datastore)
+    dest_parent = normalize_datastore_path(params.get("dest_path", ""), allow_empty=True, label="目标文件夹路径")
+    new_name = validate_datastore_entry_name(params.get("new_name", ""), "新名称")
+    dest_path = (dest_parent + "/" + new_name) if dest_parent else new_name
+    if source_datastore == dest_datastore and source_path == dest_path:
+        raise PluginError("源路径与目标路径相同，无需移动或重命名")
+    force = clean(params.get("force", "false")).lower() == "true"
+    client.datastore_move(
+        datastore_full_path(source_datastore, source_path),
+        datastore_full_path(dest_datastore, dest_path),
+        force=force,
+    )
+    return "已移动：[%s] %s → [%s] %s" % (source_datastore, source_path, dest_datastore, dest_path)
+
+
+def get_datastore_overview(client, params, _config):
     refs = client.datastore_ids()
     if not refs:
         if clean(params.get("format", "")).lower() == "json":
@@ -2147,6 +2277,21 @@ def get_datastores(client, params, _config):
         % (len(records), fmt_bytes(total_capacity), fmt_bytes(total_used), fmt_bytes(total_free), total_pct)
     )
     return "\n".join(lines)
+
+
+def get_datastores(client, params, _config):
+    operation = clean(params.get("operation", "")).lower() or "overview"
+    if operation in ("overview", "概览"):
+        return get_datastore_overview(client, params, _config)
+    if operation in ("browse", "浏览"):
+        return get_datastore_browse(client, params, _config)
+    if operation in ("mkdir", "新建文件夹"):
+        return get_datastore_mkdir(client, params, _config)
+    if operation in ("move", "移动", "重命名"):
+        return get_datastore_move(client, params, _config)
+    if operation in ("delete", "删除"):
+        return get_datastore_delete(client, params, _config)
+    raise PluginError("未知的数据存储操作：%s" % operation)
 
 
 ACTIONS = {

@@ -306,6 +306,59 @@
     @media (max-width: 900px) { .ds-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     @media (max-width: 560px) { .ds-summary { grid-template-columns: 1fr; } }
 
+    /* 数据存储文件浏览器 */
+    .ds-summary[hidden], .ds-foot[hidden], .ds-browser[hidden], .ds-files-wrap[hidden],
+    .ds-files-empty[hidden], .ds-browser-loading[hidden], #ds-browser-error[hidden] { display: none !important; }
+    .ds-browser { margin-top: 14px; }
+    .ds-browser-head {
+      display: flex; align-items: flex-start; gap: 12px; flex-wrap: wrap;
+      padding: 14px 15px; border: 1px solid #dbe6fb; border-radius: 14px;
+      background: linear-gradient(120deg, #eef4ff 0%, #fafcff 58%, #f0fbf8 100%);
+    }
+    .ds-back-btn { flex: 0 0 auto; height: 32px; padding: 0 11px; font-size: 12px; }
+    .ds-browser-title-wrap { flex: 1 1 280px; min-width: 0; }
+    .ds-browser-title { margin: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 16px; font-weight: 700; color: var(--text); overflow-wrap: anywhere; }
+    .ds-browser-path { color: var(--text-3); font-family: var(--mono); font-size: 12px; font-weight: 500; overflow-wrap: anywhere; }
+    .ds-browser-sub { margin-top: 3px; color: var(--text-3); font-size: 12px; line-height: 1.55; overflow-wrap: anywhere; }
+    .ds-browser-actions { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+    .ds-browser-actions .btn { height: 32px; padding: 0 12px; font-size: 12px; }
+    .ds-breadcrumb { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; margin-top: 12px; font-size: 12.5px; }
+    .ds-crumb { border: 0; background: transparent; color: var(--primary-dark); padding: 2px 5px; border-radius: 6px; font: inherit; cursor: pointer; }
+    .ds-crumb:hover { background: var(--primary-soft); }
+    .ds-crumb-sep { color: var(--text-3); }
+    .ds-crumb-current { color: var(--text); font-weight: 600; padding: 2px 5px; overflow-wrap: anywhere; }
+    .ds-browser-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+    .ds-browser-count { color: var(--text-2); font-size: 12px; }
+    .ds-browser-hint { color: var(--text-3); font-size: 11.5px; }
+    .ds-browser-loading { margin-top: 10px; }
+    .ds-files-wrap { margin-top: 10px; }
+    .ds-files-table th:last-child, .ds-files-table td:last-child { white-space: nowrap; }
+    .ds-file-name { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; padding: 2px 0; border: 0; background: transparent; color: var(--text); font: inherit; font-weight: 650; text-align: left; overflow-wrap: anywhere; }
+    button.ds-file-name { cursor: pointer; color: var(--primary-dark); }
+    button.ds-file-name:hover { text-decoration: underline; }
+    .ds-file-icon { width: 28px; height: 28px; flex: 0 0 28px; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; background: #eef2ff; color: var(--primary); }
+    .ds-file-icon.folder { background: #fff4d8; color: #b45309; }
+    .ds-file-icon svg { width: 16px; height: 16px; }
+    .ds-file-type { color: var(--text-2); font-size: 12px; white-space: nowrap; }
+    .ds-file-size { color: var(--text-2); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .ds-file-modified { color: var(--text-2); font-size: 12px; white-space: nowrap; }
+    .ds-file-actions { display: inline-flex; gap: 5px; flex-wrap: wrap; }
+    .ds-file-actions .btn { height: 28px; padding: 0 9px; font-size: 11.5px; }
+    .ds-file-actions .btn.danger { color: var(--red); border-color: #fecaca; }
+    .ds-file-actions .btn.danger:hover { background: #fef2f2; }
+    .ds-files-empty { margin-top: 10px; padding: 26px 12px; border: 1px dashed #d8e3f4; border-radius: 12px; background: #fafcff; color: var(--text-3); text-align: center; font-size: 13px; }
+    .ds-browser-foot { margin-top: 10px; color: var(--text-3); font-size: 11.5px; line-height: 1.6; overflow-wrap: anywhere; }
+    .ds-browser-foot code { color: var(--text-2); font-family: var(--mono); }
+    .vm-ops-modal.ds-dialog-modal { width: min(520px, 100%); }
+    .ds-dialog-summary { margin: 0 0 12px; padding: 9px 11px; border: 1px solid #fde3b0; border-radius: 9px; background: #fffaf0; color: #92400e; font-size: 12.5px; line-height: 1.65; overflow-wrap: anywhere; }
+    .ds-dialog-hint { margin: -2px 0 12px; color: var(--text-3); font-size: 11.5px; line-height: 1.6; }
+    .ds-dialog-body .field { margin-bottom: 12px; }
+    .ds-dialog-body .field input, .ds-dialog-body .field select { width: 100%; box-sizing: border-box; height: 36px; }
+    .ds-dialog-body .field label { display: block; margin-bottom: 6px; font-size: 12.5px; font-weight: 600; color: var(--text-2); }
+    .ds-dialog-body .notice { margin: 0; }
+    .ds-dialog-body .host-add-error { margin-top: 10px; }
+    .ds-dialog-body { padding: 14px 18px 4px; }
+
     /* 虚拟机：左侧清单 + 右侧状态 / 管理详情（ESXi Host Client 风格） */
     #panel-vms { padding: 0; overflow: hidden; }
     .vm-explorer { display: flex; min-height: 560px; }
@@ -683,7 +736,7 @@
         <div class="ds-panel-head">
           <div>
             <h2 class="panel-title">数据存储</h2>
-            <p class="panel-sub">查看当前 ESXi 主机的数据存储名称、类型、容量、已用 / 可用空间与使用率。</p>
+            <p class="panel-sub">查看当前 ESXi 主机的数据存储容量与状态；点击「浏览文件」可进入数据存储，管理里面的文件和文件夹。</p>
           </div>
           <button type="button" class="btn primary run-btn" id="datastore-refresh-btn">刷新</button>
         </div>
@@ -694,12 +747,43 @@
         <div class="ds-table-wrap" id="datastore-table-wrap" hidden>
           <table class="ds-table">
             <thead>
-              <tr><th>名称</th><th>类型</th><th>容量</th><th>已用</th><th>可用</th><th>使用率</th><th>状态</th></tr>
+              <tr><th>名称</th><th>类型</th><th>容量</th><th>已用</th><th>可用</th><th>使用率</th><th>状态</th><th>文件</th></tr>
             </thead>
             <tbody id="datastore-list"></tbody>
           </table>
         </div>
         <div class="ds-foot" id="datastore-foot"></div>
+
+        <div class="ds-browser" id="ds-browser" hidden>
+          <div class="ds-browser-head">
+            <button type="button" class="btn ds-back-btn" id="ds-browser-back">← 返回存储列表</button>
+            <div class="ds-browser-title-wrap">
+              <h3 class="ds-browser-title"><span id="ds-browser-name"></span><span class="ds-browser-path" id="ds-browser-path"></span></h3>
+              <div class="ds-browser-sub" id="ds-browser-sub"></div>
+            </div>
+            <div class="ds-browser-actions">
+              <button type="button" class="btn" id="ds-browser-refresh">刷新</button>
+              <button type="button" class="btn primary" id="ds-new-folder-btn">＋ 新建文件夹</button>
+            </div>
+          </div>
+          <nav class="ds-breadcrumb" aria-label="数据存储路径" id="ds-breadcrumb"></nav>
+          <div class="ds-browser-toolbar">
+            <span class="ds-browser-count" id="ds-browser-count"></span>
+            <span class="ds-browser-hint">可进入文件夹、重命名 / 移动、删除文件；系统隐藏文件默认不显示</span>
+          </div>
+          <div class="ov-error notice" id="ds-browser-error" hidden></div>
+          <div class="ov-loading ds-browser-loading" id="ds-browser-loading" hidden><span class="spinner"></span>正在读取文件夹…</div>
+          <div class="ds-table-wrap ds-files-wrap" id="ds-files-wrap" hidden>
+            <table class="ds-table ds-files-table">
+              <thead>
+                <tr><th>名称</th><th>类型</th><th>大小</th><th>修改时间</th><th>操作</th></tr>
+              </thead>
+              <tbody id="ds-file-list"></tbody>
+            </table>
+          </div>
+          <div class="ds-files-empty" id="ds-files-empty" hidden>此文件夹为空</div>
+          <div class="ds-browser-foot">当前路径：<code id="ds-browser-fullpath"></code> · 文件操作会直接作用在 ESXi 数据存储，请确认虚拟机未在使用相关文件。</div>
+        </div>
       </section>
 
       <section class="panel" id="panel-hosts">
@@ -994,6 +1078,17 @@ function ji(i){return i>>>0}function it(i){return i|0}var qi="warn",L=()=>{},V=(
 `),this.dispatchEvent(new CustomEvent("clipboard",{detail:{text:c}}))}}else return this._fail("Unexpected action in extended clipboard message: "+r)}return!0}_handleServerFenceMsg(){if(this._sock.rQwait("ServerFence header",8,1))return!1;this._sock.rQskipBytes(3);let t=this._sock.rQshift32(),e=this._sock.rQshift8();if(this._sock.rQwait("ServerFence payload",e,9))return!1;e>64&&(Z("Bad payload length ("+e+") in fence response"),e=64);let s=this._sock.rQshiftStr(e);return this._supportsFence=!0,t&1<<31?(t&=3,i.messages.clientFence(this._sock,t,s),!0):this._fail("Unexpected fence response")}_handleXvpMsg(){if(this._sock.rQwait("XVP version and message",3,1))return!1;this._sock.rQskipBytes(1);let t=this._sock.rQshift8(),e=this._sock.rQshift8();switch(e){case 0:U("XVP operation failed");break;case 1:this._rfbXvpVer=t,V("XVP extensions enabled (version "+this._rfbXvpVer+")"),this._setCapability("power",!0);break;default:this._fail("Illegal server XVP message (msg: "+e+")");break}return!0}_normalMsg(){let t;this._FBU.rects>0?t=0:t=this._sock.rQshift8();let e,s;switch(t){case 0:return s=this._framebufferUpdate(),s&&!this._enabledContinuousUpdates&&i.messages.fbUpdateRequest(this._sock,!0,0,0,this._fbWidth,this._fbHeight),s;case 1:return this._handleSetColourMapMsg();case 2:return L("Bell"),this.dispatchEvent(new CustomEvent("bell",{detail:{}})),!0;case 3:return this._handleServerCutText();case 150:return e=!this._supportsContinuousUpdates,this._supportsContinuousUpdates=!0,this._enabledContinuousUpdates=!1,e&&(this._enabledContinuousUpdates=!0,this._updateContinuousUpdates(),V("Enabling continuous updates.")),!0;case 248:return this._handleServerFenceMsg();case 250:return this._handleXvpMsg();default:return this._fail("Unexpected server message (type "+t+")"),L("sock.rQpeekBytes(30): "+this._sock.rQpeekBytes(30)),!0}}_framebufferUpdate(){if(this._FBU.rects===0){if(this._sock.rQwait("FBU header",3,1))return!1;if(this._sock.rQskipBytes(1),this._FBU.rects=this._sock.rQshift16(),this._display.pending())return this._flushing=!0,this._display.flush().then(()=>{this._flushing=!1,this._sock.rQwait("message",1)||this._handleMessage()}),!1}for(;this._FBU.rects>0;){if(this._FBU.encoding===null){if(this._sock.rQwait("rect header",12))return!1;this._FBU.x=this._sock.rQshift16(),this._FBU.y=this._sock.rQshift16(),this._FBU.width=this._sock.rQshift16(),this._FBU.height=this._sock.rQshift16(),this._FBU.encoding=this._sock.rQshift32(),this._FBU.encoding>>=0}if(!this._handleRect())return!1;this._FBU.rects--,this._FBU.encoding=null}return this._display.flip(),!0}_handleRect(){switch(this._FBU.encoding){case R.pseudoEncodingLastRect:return this._FBU.rects=1,!0;case R.pseudoEncodingVMwareCursor:return this._handleVMwareCursor();case R.pseudoEncodingCursor:return this._handleCursor();case R.pseudoEncodingQEMUExtendedKeyEvent:return this._qemuExtKeyEventSupported=!0,!0;case R.pseudoEncodingDesktopName:return this._handleDesktopName();case R.pseudoEncodingDesktopSize:return this._resize(this._FBU.width,this._FBU.height),!0;case R.pseudoEncodingExtendedDesktopSize:return this._handleExtendedDesktopSize();case R.pseudoEncodingExtendedMouseButtons:return this._extendedPointerEventSupported=!0,!0;case R.pseudoEncodingQEMULedEvent:return this._handleLedEvent();default:return this._handleDataRect()}}_handleVMwareCursor(){let t=this._FBU.x,e=this._FBU.y,s=this._FBU.width,r=this._FBU.height;if(this._sock.rQwait("VMware cursor encoding",1))return!1;let n=this._sock.rQshift8();this._sock.rQshift8();let a,h=4;if(n==0){if(a=new Array(s*r*h),this._sock.rQwait("VMware cursor classic encoding",s*r*h*2,2))return!1;let o=new Array(s*r);for(let x=0;x<s*r;x++)o[x]=this._sock.rQshift32();let l=new Array(s*r);for(let x=0;x<s*r;x++)l[x]=this._sock.rQshift32();for(let x=0;x<s*r;x++)if(o[x]==0){let u=l[x],d=u>>8&255,X=u>>16&255,F=u>>24&255;a[x*h]=d,a[x*h+1]=X,a[x*h+2]=F,a[x*h+3]=255}else(o[x]&-256)==-256?l[x]==0?(a[x*h]=0,a[x*h+1]=0,a[x*h+2]=0,a[x*h+3]=0):(l[x]&-256,a[x*h]=0,a[x*h+1]=0,a[x*h+2]=0,a[x*h+3]=255):(a[x*h]=0,a[x*h+1]=0,a[x*h+2]=0,a[x*h+3]=255)}else if(n==1){if(this._sock.rQwait("VMware cursor alpha encoding",s*r*4,2))return!1;a=new Array(s*r*h);for(let c=0;c<s*r;c++){let o=this._sock.rQshift32();a[c*4]=o>>24&255,a[c*4+1]=o>>16&255,a[c*4+2]=o>>8&255,a[c*4+3]=o&255}}else return Z("The given cursor type is not supported: "+n+" given."),!1;return this._updateCursor(a,t,e,s,r),!0}_handleCursor(){let t=this._FBU.x,e=this._FBU.y,s=this._FBU.width,r=this._FBU.height,n=s*r*4,a=Math.ceil(s/8)*r,h=n+a;if(this._sock.rQwait("cursor encoding",h))return!1;let c=this._sock.rQshiftBytes(n),o=this._sock.rQshiftBytes(a),l=new Uint8Array(s*r*4),x=0;for(let u=0;u<r;u++)for(let d=0;d<s;d++){let X=u*Math.ceil(s/8)+Math.floor(d/8),F=o[X]<<d%8&128?255:0;l[x]=c[x+2],l[x+1]=c[x+1],l[x+2]=c[x],l[x+3]=F,x+=4}return this._updateCursor(l,t,e,s,r),!0}_handleDesktopName(){if(this._sock.rQwait("DesktopName",4))return!1;let t=this._sock.rQshift32();if(this._sock.rQwait("DesktopName",t,4))return!1;let e=this._sock.rQshiftStr(t);return e=Bt(e,!0),this._setDesktopName(e),!0}_handleLedEvent(){if(this._sock.rQwait("LED status",1))return!1;let t=this._sock.rQshift8(),e=!!(t&2),s=!!(t&4);return this._remoteCapsLock=s,this._remoteNumLock=e,!0}_handleExtendedDesktopSize(){if(this._sock.rQwait("ExtendedDesktopSize",4))return!1;let t=this._sock.rQpeek8(),e=4+t*16;if(this._sock.rQwait("ExtendedDesktopSize",e))return!1;let s=!this._supportsSetDesktopSize;this._supportsSetDesktopSize=!0,this._sock.rQskipBytes(1),this._sock.rQskipBytes(3);for(let r=0;r<t;r+=1)r===0?(this._screenID=this._sock.rQshift32(),this._sock.rQskipBytes(2),this._sock.rQskipBytes(2),this._sock.rQskipBytes(2),this._sock.rQskipBytes(2),this._screenFlags=this._sock.rQshift32()):this._sock.rQskipBytes(16);if(this._FBU.x===1&&(this._pendingRemoteResize=!1),this._FBU.x===1&&this._FBU.y!==0){let r="";switch(this._FBU.y){case 1:r="Resize is administratively prohibited";break;case 2:r="Out of resources";break;case 3:r="Invalid screen layout";break;default:r="Unknown reason";break}Z("Server did not accept the resize request: "+r)}else this._resize(this._FBU.width,this._FBU.height);return s&&this._requestRemoteResize(),this._FBU.x===1&&this._FBU.y===0&&this._requestRemoteResize(),!0}_handleDataRect(){let t=this._decoders[this._FBU.encoding];if(!t)return this._fail("Unsupported encoding (encoding: "+this._FBU.encoding+")"),!1;try{return t.decodeRect(this._FBU.x,this._FBU.y,this._FBU.width,this._FBU.height,this._sock,this._display,this._fbDepth)}catch(e){return this._fail("Error decoding rect: "+e),!1}}_updateContinuousUpdates(){this._enabledContinuousUpdates&&i.messages.enableContinuousUpdates(this._sock,!0,0,0,this._fbWidth,this._fbHeight)}_resize(t,e){this._fbWidth=t,this._fbHeight=e,this._display.resize(this._fbWidth,this._fbHeight),this._updateClip(),this._updateScale(),this._updateContinuousUpdates(),this._saveExpectedClientSize()}_xvpOp(t,e){this._rfbXvpVer<t||(V("Sending XVP operation "+e+" (version "+t+")"),i.messages.xvpOp(this._sock,t,e))}_updateCursor(t,e,s,r,n){this._cursorImage={rgbaPixels:t,hotx:e,hoty:s,w:r,h:n},this._refreshCursor()}_shouldShowDotCursor(){if(!this._showDotCursor)return!1;for(let t=3;t<this._cursorImage.rgbaPixels.length;t+=4)if(this._cursorImage.rgbaPixels[t])return!1;return!0}_refreshCursor(){if(this._rfbConnectionState!=="connecting"&&this._rfbConnectionState!=="connected")return;let t=this._shouldShowDotCursor()?i.cursors.dot:this._cursorImage;this._cursor.change(t.rgbaPixels,t.hotx,t.hoty,t.w,t.h)}static genDES(t,e){let s=t.split("").map(n=>n.charCodeAt(0)),r=O.importKey("raw",s,{name:"DES-ECB"},!1,["encrypt"]);return O.encrypt({name:"DES-ECB"},r,e)}};se.messages={keyEvent(i,t,e){i.sQpush8(4),i.sQpush8(e),i.sQpush16(0),i.sQpush32(t),i.flush()},QEMUExtendedKeyEvent(i,t,e,s){function r(a){let h=s>>8,c=s&255;return h===224&&c<127?c|128:a}i.sQpush8(255),i.sQpush8(0),i.sQpush16(e),i.sQpush32(t);let n=r(s);i.sQpush32(n),i.flush()},pointerEvent(i,t,e,s){i.sQpush8(5),s=s&127,i.sQpush8(s),i.sQpush16(t),i.sQpush16(e),i.flush()},extendedPointerEvent(i,t,e,s){i.sQpush8(5);let r=s>>7&255;if(r&252)throw new Error("Invalid mouse button mask: "+s);let n=s&127;n|=128,i.sQpush8(n),i.sQpush16(t),i.sQpush16(e),i.sQpush8(r),i.flush()},_buildExtendedClipboardFlags(i,t){let e=new Uint8Array(4),s=0,r=0;for(let n=0;n<i.length;n++)r|=i[n];for(let n=0;n<t.length;n++)s|=t[n];return e[0]=r>>24,e[1]=0,e[2]=0,e[3]=s,e},extendedClipboardProvide(i,t,e){let s=new gt,r=[];for(let h=0;h<t.length;h++){if(t[h]!=de)throw new Error("Unsupported extended clipboard format for Provide message.");e[h]=e[h].replace(/\r\n|\r|\n/gm,`\r
 `);let c=he(e[h]+"\0");r.push(c.length>>24&255,c.length>>16&255,c.length>>8&255,c.length&255);for(let o=0;o<c.length;o++)r.push(c.charCodeAt(o))}let n=s.deflate(new Uint8Array(r)),a=new Uint8Array(4+n.length);a.set(se.messages._buildExtendedClipboardFlags([ci],t)),a.set(n,4),se.messages.clientCutText(i,a,!0)},extendedClipboardNotify(i,t){let e=se.messages._buildExtendedClipboardFlags([Rt],t);se.messages.clientCutText(i,e,!0)},extendedClipboardRequest(i,t){let e=se.messages._buildExtendedClipboardFlags([li],t);se.messages.clientCutText(i,e,!0)},extendedClipboardCaps(i,t,e){let s=Object.keys(e),r=new Uint8Array(4+4*s.length);s.map(a=>parseInt(a)),s.sort((a,h)=>a-h),r.set(se.messages._buildExtendedClipboardFlags(t,[]));let n=4;for(let a=0;a<s.length;a++)r[n]=e[s[a]]>>24,r[n+1]=e[s[a]]>>16,r[n+2]=e[s[a]]>>8,r[n+3]=e[s[a]]>>0,n+=4,r[3]|=1<<s[a];se.messages.clientCutText(i,r,!0)},clientCutText(i,t,e=!1){i.sQpush8(6),i.sQpush8(0),i.sQpush8(0),i.sQpush8(0);let s;e?s=ji(-t.length):s=t.length,i.sQpush32(s),i.sQpushBytes(t),i.flush()},setDesktopSize(i,t,e,s,r){i.sQpush8(251),i.sQpush8(0),i.sQpush16(t),i.sQpush16(e),i.sQpush8(1),i.sQpush8(0),i.sQpush32(s),i.sQpush16(0),i.sQpush16(0),i.sQpush16(t),i.sQpush16(e),i.sQpush32(r),i.flush()},clientFence(i,t,e){i.sQpush8(248),i.sQpush8(0),i.sQpush8(0),i.sQpush8(0),i.sQpush32(t),i.sQpush8(e.length),i.sQpushString(e),i.flush()},enableContinuousUpdates(i,t,e,s,r,n){i.sQpush8(150),i.sQpush8(t),i.sQpush16(e),i.sQpush16(s),i.sQpush16(r),i.sQpush16(n),i.flush()},pixelFormat(i,t,e){let s;t>16?s=32:t>8?s=16:s=8;let r=Math.floor(t/3);i.sQpush8(0),i.sQpush8(0),i.sQpush8(0),i.sQpush8(0),i.sQpush8(s),i.sQpush8(t),i.sQpush8(0),i.sQpush8(e?1:0),i.sQpush16((1<<r)-1),i.sQpush16((1<<r)-1),i.sQpush16((1<<r)-1),i.sQpush8(r*0),i.sQpush8(r*1),i.sQpush8(r*2),i.sQpush8(0),i.sQpush8(0),i.sQpush8(0),i.flush()},clientEncodings(i,t){i.sQpush8(2),i.sQpush8(0),i.sQpush16(t.length);for(let e=0;e<t.length;e++)i.sQpush32(t[e]);i.flush()},fbUpdateRequest(i,t,e,s,r,n){typeof e>"u"&&(e=0),typeof s>"u"&&(s=0),i.sQpush8(3),i.sQpush8(t?1:0),i.sQpush16(e),i.sQpush16(s),i.sQpush16(r),i.sQpush16(n),i.flush()},xvpOp(i,t,e){i.sQpush8(250),i.sQpush8(0),i.sQpush8(t),i.sQpush8(e),i.flush()}};se.cursors={none:{rgbaPixels:new Uint8Array,w:0,h:0,hotx:0,hoty:0},dot:{rgbaPixels:new Uint8Array([255,255,255,255,0,0,0,255,255,255,255,255,0,0,0,255,0,0,0,0,0,0,0,255,255,255,255,255,0,0,0,255,255,255,255,255]),w:3,h:3,hotx:1,hoty:1}};window.OpsDeckNoVNC={RFB:se};
 </script>
+  <div class="vm-ops-overlay edit-add-overlay" id="ds-dialog-overlay" hidden>
+    <div class="vm-ops-modal edit-add-modal ds-dialog-modal" role="dialog" aria-modal="true" aria-labelledby="ds-dialog-title">
+      <div class="vm-ops-head">
+        <div><h2 id="ds-dialog-title">数据存储文件操作</h2><div class="vm-ops-target" id="ds-dialog-target"></div></div>
+        <button type="button" class="btn ghost" id="ds-dialog-close">关闭</button>
+      </div>
+      <div class="edit-add-body ds-dialog-body" id="ds-dialog-body"></div>
+      <div class="edit-add-foot"><button type="button" class="btn" id="ds-dialog-cancel">取消</button><button type="button" class="btn primary run-btn" id="ds-dialog-confirm">确定</button></div>
+    </div>
+  </div>
+
 <script>
     (function () {
       'use strict';
@@ -1004,6 +1099,8 @@ function ji(i){return i>>>0}function it(i){return i|0}var qi="warn",L=()=>{},V=(
         loaded: { overview: false, vms: false, datastores: false },
         vms: [],
         datastoreData: null,
+        dsBrowser: null,
+        dsDialog: null,
         selectedVmName: '',
         vmDetail: null,
         snapshotData: null,
@@ -1781,6 +1878,7 @@ function ji(i){return i>>>0}function it(i){return i|0}var qi="warn",L=()=>{},V=(
         });
         var typeText = Object.keys(typeCounts).sort().map(function (type) { return type + ' ' + typeCounts[type] + ' 个'; }).join(' · ') || '-';
         if (summaryEl) {
+          summaryEl.hidden = false;
           summaryEl.innerHTML =
             '<div class="stat"><div class="stat-label">数据存储</div><div class="stat-value">' + escHtml(totalCount) + '</div><div class="stat-sub">可访问 ' + accessibleCount + ' 个</div></div>' +
             '<div class="stat"><div class="stat-label">总容量</div><div class="stat-value">' + escHtml(ovFormatBytes(capacity)) + '</div><div class="stat-sub">' + escHtml(typeText) + '</div></div>' +
@@ -1790,6 +1888,7 @@ function ji(i){return i>>>0}function it(i){return i|0}var qi="warn",L=()=>{},V=(
         wrap.hidden = !rows.length;
         if (empty) empty.hidden = !!rows.length;
         if (foot) {
+          foot.hidden = false;
           foot.textContent = rows.length
             ? '共 ' + totalCount + ' 个数据存储 · 总容量 ' + ovFormatBytes(capacity) + ' · 已用 ' + ovFormatBytes(used) + ' · 可用 ' + ovFormatBytes(free)
             : '';
@@ -1806,6 +1905,8 @@ function ji(i){return i>>>0}function it(i){return i|0}var qi="warn",L=()=>{},V=(
           if (percent !== null && !isFinite(percent)) percent = null;
           var safe = percent === null ? 0 : Math.max(0, Math.min(100, percent));
           var url = item.url && item.url !== '-' ? '<span class="ds-url">' + escHtml(item.url) + '</span>' : '';
+          var browseButton = '<button type="button" class="btn" data-ds-open="' + escHtml(item.name || '') + '"' +
+            (item.accessible ? '' : ' disabled title="数据存储不可访问"') + '>浏览文件</button>';
           return '<tr>' +
             '<td><span class="ds-name">' + escHtml(item.name || '-') + '</span>' + url + '</td>' +
             '<td>' + escHtml(item.type || '-') + '</td>' +
@@ -1814,6 +1915,7 @@ function ji(i){return i>>>0}function it(i){return i|0}var qi="warn",L=()=>{},V=(
             '<td>' + escHtml(ovFormatBytes(Number(item.free) || 0)) + '</td>' +
             '<td><div class="ds-usage"><div class="ds-usage-bar"><span class="ds-usage-fill' + datastoreUsageClass(percent) + '" style="width:' + safe.toFixed(1) + '%"></span></div><span class="ds-usage-text">' + (percent === null ? '-' : escHtml(percent.toFixed(1)) + '%') + '</span></div></td>' +
             '<td><span class="ds-status' + (item.accessible ? '' : ' offline') + '">' + (item.accessible ? '可访问' : '不可访问') + '</span></td>' +
+            '<td>' + browseButton + '</td>' +
           '</tr>';
         }).join('');
       }
@@ -1866,11 +1968,310 @@ function ji(i){return i>>>0}function it(i){return i|0}var qi="warn",L=()=>{},V=(
         }
         return pending;
       }
+      function dsFormatModified(value) {
+        if (!value) return '-';
+        var date = new Date(value);
+        if (isNaN(date.getTime())) return String(value);
+        return date.toLocaleString('zh-CN', { hour12: false });
+      }
+      function dsFileIcon(kind) {
+        var folder = kind === 'folder';
+        var svg = folder
+          ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>'
+          : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v5h5"/></svg>';
+        return '<span class="ds-file-icon' + (folder ? ' folder' : '') + '">' + svg + '</span>';
+      }
+      function dsEntryNameError(name) {
+        if (!name) return '请填写名称';
+        if (name === '.' || name === '..' || name.charAt(0) === '.') return '名称不能以 . 开头';
+        if (/[\/\\\[\]\x00-\x1f]/.test(name)) return '名称不能包含 / \\ [ ] 或控制字符';
+        if (name.length > 200) return '名称最多 200 个字符';
+        return '';
+      }
+      function renderDatastoreBrowser() {
+        var b = state.dsBrowser;
+        if (!b) return;
+        $('#ds-browser-name').textContent = b.datastore;
+        $('#ds-browser-path').textContent = b.path ? ' / ' + b.path : ' / 根目录';
+        $('#ds-browser-fullpath').textContent = '[' + b.datastore + ']' + (b.path ? ' ' + b.path : '');
+        var meta = null;
+        var datastores = (state.datastoreData && state.datastoreData.datastores) || [];
+        for (var mi = 0; mi < datastores.length; mi++) {
+          if (datastores[mi].name === b.datastore) { meta = datastores[mi]; break; }
+        }
+        $('#ds-browser-sub').textContent = meta
+          ? (meta.type || '-') + ' · 可用 ' + ovFormatBytes(Number(meta.free) || 0) + ' / ' + ovFormatBytes(Number(meta.capacity) || 0)
+          : '数据存储文件';
+        var crumbs = [];
+        if (!b.path) {
+          crumbs.push('<span class="ds-crumb-current">' + escHtml(b.datastore) + '</span>');
+        } else {
+          crumbs.push('<button type="button" class="ds-crumb" data-ds-crumb="">' + escHtml(b.datastore) + '</button>');
+          var parts = b.path.split('/');
+          var accumulated = '';
+          parts.forEach(function (part, index) {
+            accumulated = accumulated ? accumulated + '/' + part : part;
+            crumbs.push('<span class="ds-crumb-sep">›</span>');
+            if (index === parts.length - 1) {
+              crumbs.push('<span class="ds-crumb-current">' + escHtml(part) + '</span>');
+            } else {
+              crumbs.push('<button type="button" class="ds-crumb" data-ds-crumb="' + escHtml(accumulated) + '">' + escHtml(part) + '</button>');
+            }
+          });
+        }
+        $('#ds-breadcrumb').innerHTML = crumbs.join('');
+        var loading = $('#ds-browser-loading');
+        var errorBox = $('#ds-browser-error');
+        var wrap = $('#ds-files-wrap');
+        var empty = $('#ds-files-empty');
+        var listEl = $('#ds-file-list');
+        var countEl = $('#ds-browser-count');
+        if (b.loading) {
+          if (loading) loading.hidden = false;
+          if (errorBox) { errorBox.hidden = true; errorBox.innerHTML = ''; }
+          if (wrap) wrap.hidden = true;
+          if (empty) empty.hidden = true;
+          if (countEl) countEl.textContent = '正在读取文件夹…';
+          return;
+        }
+        if (loading) loading.hidden = true;
+        if (b.error) {
+          if (errorBox) {
+            errorBox.hidden = false;
+            errorBox.innerHTML = '<strong>读取文件夹失败</strong><span>' + escHtml(b.error) + '</span>';
+          }
+          if (wrap) wrap.hidden = true;
+          if (empty) empty.hidden = true;
+          if (countEl) countEl.textContent = '读取失败';
+          return;
+        }
+        if (errorBox) { errorBox.hidden = true; errorBox.innerHTML = ''; }
+        var entries = b.entries || [];
+        var folderCount = entries.filter(function (entry) { return entry.kind === 'folder'; }).length;
+        if (countEl) countEl.textContent = entries.length
+          ? '共 ' + entries.length + ' 项（' + folderCount + ' 个文件夹，' + (entries.length - folderCount) + ' 个文件）'
+          : '共 0 项';
+        if (wrap) wrap.hidden = !entries.length;
+        if (empty) empty.hidden = !!entries.length;
+        if (!listEl) return;
+        listEl.innerHTML = entries.map(function (entry) {
+          var isFolder = entry.kind === 'folder';
+          var label = escHtml(entry.name || '-');
+          var nameCell = isFolder
+            ? '<button type="button" class="ds-file-name" data-ds-enter="' + escHtml(entry.path) + '" title="进入文件夹">' + dsFileIcon('folder') + '<span>' + label + '</span></button>'
+            : '<span class="ds-file-name" title="' + escHtml(entry.path) + '">' + dsFileIcon(entry.kind) + '<span>' + label + '</span></span>';
+          var sizeText = isFolder ? '—' : ovFormatBytes(Number(entry.size) || 0);
+          return '<tr>' +
+            '<td>' + nameCell + '</td>' +
+            '<td><span class="ds-file-type">' + escHtml(entry.type_label || (isFolder ? '文件夹' : '文件')) + '</span></td>' +
+            '<td><span class="ds-file-size">' + escHtml(sizeText) + '</span></td>' +
+            '<td><span class="ds-file-modified">' + escHtml(dsFormatModified(entry.modified)) + '</span></td>' +
+            '<td><div class="ds-file-actions">' +
+              '<button type="button" class="btn" data-ds-action="move" data-ds-path="' + escHtml(entry.path) + '">重命名 / 移动</button>' +
+              '<button type="button" class="btn danger" data-ds-action="delete" data-ds-path="' + escHtml(entry.path) + '">删除</button>' +
+            '</div></td>' +
+          '</tr>';
+        }).join('');
+      }
+      function browseDatastore(datastoreName, path) {
+        if (state.busy) return null;
+        path = path || '';
+        var browser = { datastore: datastoreName, path: path, entries: [], loading: true, error: '' };
+        state.dsBrowser = browser;
+        renderDatastoreBrowser();
+        var host = state.currentHost;
+        var pending = runPlugin('datastores', { operation: 'browse', datastore: datastoreName, path: path }, null, function (_run, result) {
+          if (host !== state.currentHost || state.dsBrowser !== browser) return;
+          var data;
+          try { data = JSON.parse(result.output || ''); }
+          catch (err) { browser.loading = false; browser.error = '数据解析失败，请点击刷新重试'; renderDatastoreBrowser(); return; }
+          browser.loading = false;
+          browser.error = '';
+          browser.entries = Array.isArray(data.entries) ? data.entries : [];
+          browser.path = data.path || path;
+          browser.datastore = data.datastore || datastoreName;
+          renderDatastoreBrowser();
+        }, function (_run, result) {
+          if (host !== state.currentHost || state.dsBrowser !== browser) return;
+          var raw = (result && result.output) || '';
+          var errorLine = raw.split(/\r?\n/).find(function (line) { return line.indexOf('错误：') === 0; });
+          browser.loading = false;
+          browser.error = (errorLine ? errorLine.replace(/^错误：\s*/, '') : '') || (result && result.error) || '读取文件夹失败';
+          renderDatastoreBrowser();
+        });
+        if (!pending && state.dsBrowser === browser) {
+          browser.loading = false;
+          browser.error = '无法读取文件夹，请确认主机连接正常';
+          renderDatastoreBrowser();
+        }
+        return pending;
+      }
+      function openDatastoreBrowser(datastoreName, path) {
+        if (state.busy || !datastoreName) return;
+        var summary = $('#datastore-summary');
+        if (summary) summary.hidden = true;
+        var foot = $('#datastore-foot');
+        if (foot) foot.hidden = true;
+        var rootWrap = $('#datastore-table-wrap');
+        if (rootWrap) rootWrap.hidden = true;
+        var rootEmpty = $('#datastore-empty');
+        if (rootEmpty) rootEmpty.hidden = true;
+        var browser = $('#ds-browser');
+        if (browser) browser.hidden = false;
+        browseDatastore(datastoreName, path || '');
+      }
+      function backToDatastoreList() {
+        if (state.busy) return;
+        state.dsBrowser = null;
+        var browser = $('#ds-browser');
+        if (browser) browser.hidden = true;
+        var summary = $('#datastore-summary');
+        if (summary) summary.hidden = false;
+        var foot = $('#datastore-foot');
+        if (foot) foot.hidden = false;
+        if (state.datastoreData) renderDatastorePage(state.datastoreData);
+      }
+      function refreshDatastoreView() {
+        if (state.busy) return;
+        if (state.dsBrowser) browseDatastore(state.dsBrowser.datastore, state.dsBrowser.path);
+        else loadDatastores();
+      }
+      function clearDsDialogError() {
+        var box = $('#ds-dialog-error');
+        if (box) { box.hidden = true; box.textContent = ''; }
+      }
+      function showDsDialogError(message) {
+        var box = $('#ds-dialog-error');
+        if (box) { box.textContent = message || '操作失败'; box.hidden = false; }
+      }
+      function openDsDialog(mode, path) {
+        if (state.busy || !state.dsBrowser) return;
+        var b = state.dsBrowser;
+        var entry = null;
+        if (mode !== 'mkdir') {
+          entry = (b.entries || []).filter(function (item) { return item.path === path; })[0] || null;
+          if (!entry) return;
+        }
+        state.dsDialog = { mode: mode, entry: entry };
+        var title = $('#ds-dialog-title');
+        var target = $('#ds-dialog-target');
+        var body = $('#ds-dialog-body');
+        var confirmBtn = $('#ds-dialog-confirm');
+        var fullTarget = '[' + b.datastore + ']' + (mode === 'mkdir' ? (b.path ? ' ' + b.path : ' 根目录') : ' ' + entry.path);
+        if (target) target.textContent = fullTarget;
+        var errorHtml = '<div class="notice host-add-error" id="ds-dialog-error" hidden></div>';
+        if (mode === 'mkdir') {
+          title.textContent = '新建文件夹';
+          confirmBtn.textContent = '创建文件夹';
+          body.innerHTML = '<div class="field"><label for="ds-new-folder-name">文件夹名称<span class="required">*</span></label>' +
+            '<input id="ds-new-folder-name" maxlength="200" placeholder="例如 备份"></div>' +
+            '<div class="ds-dialog-hint">将在当前路径下创建新文件夹，名称不能包含 / \\ [ ]，也不能以 . 开头。</div>' + errorHtml;
+        } else if (mode === 'move') {
+          title.textContent = '重命名 / 移动';
+          confirmBtn.textContent = '确认移动';
+          var datastores = (state.datastoreData && state.datastoreData.datastores) || [];
+          var options = [];
+          var listed = {};
+          datastores.forEach(function (ds) {
+            if (ds.accessible === false) return;
+            listed[ds.name] = true;
+            options.push('<option value="' + escHtml(ds.name) + '"' + (ds.name === b.datastore ? ' selected' : '') + '>' + escHtml(ds.name) + '</option>');
+          });
+          if (!listed[b.datastore]) options.unshift('<option value="' + escHtml(b.datastore) + '" selected>' + escHtml(b.datastore) + '</option>');
+          body.innerHTML = '<div class="field"><label for="ds-move-datastore">目标数据存储</label><select id="ds-move-datastore">' + options.join('') + '</select></div>' +
+            '<div class="field"><label for="ds-move-dest">目标文件夹路径</label><input id="ds-move-dest" value="' + escHtml(b.path) + '" placeholder="留空表示根目录，例如 ISO 或 备份/2026"></div>' +
+            '<div class="field"><label for="ds-move-name">新名称<span class="required">*</span></label><input id="ds-move-name" maxlength="200" value="' + escHtml(entry.name) + '"></div>' +
+            '<div class="ds-dialog-hint">只修改名称会重命名当前项目；同时修改目标数据存储或路径则会移动。目标文件夹必须已存在；文件夹会连同内部文件一起移动。</div>' + errorHtml;
+        } else {
+          title.textContent = '删除文件 / 文件夹';
+          confirmBtn.textContent = '确认删除';
+          body.innerHTML = '<div class="ds-dialog-summary">将永久删除：<strong>' + escHtml(fullTarget) + '</strong></div>' +
+            '<div class="ds-dialog-hint">文件夹会连同其下所有文件和子目录递归删除，操作不可恢复。如果文件正被虚拟机使用，可能导致虚拟机无法启动；删除虚拟磁盘或配置文件前请先在 ESXi 中确认。</div>' + errorHtml;
+        }
+        var overlay = $('#ds-dialog-overlay');
+        if (overlay) overlay.hidden = false;
+        var first = body.querySelector('input, select');
+        if (first) first.focus();
+      }
+      function closeDsDialog() {
+        if (state.busy) return;
+        var overlay = $('#ds-dialog-overlay');
+        if (overlay) overlay.hidden = true;
+        state.dsDialog = null;
+        var body = $('#ds-dialog-body');
+        if (body) body.innerHTML = '';
+      }
+      async function confirmDsDialog() {
+        if (state.busy) return;
+        var dialog = state.dsDialog;
+        var b = state.dsBrowser;
+        if (!dialog || !b) return;
+        clearDsDialogError();
+        var action = '';
+        var params = {};
+        var successText = '';
+        if (dialog.mode === 'mkdir') {
+          var folderName = ($('#ds-new-folder-name').value || '').trim();
+          var folderError = dsEntryNameError(folderName);
+          if (folderError) { showDsDialogError(folderError); $('#ds-new-folder-name').focus(); return; }
+          action = 'datastores';
+          params = { operation: 'mkdir', datastore: b.datastore, path: b.path, name: folderName, confirm: '是' };
+          successText = '文件夹已创建';
+        } else if (dialog.mode === 'move') {
+          var destDatastore = $('#ds-move-datastore').value || '';
+          var destPath = ($('#ds-move-dest').value || '').trim().replace(/^\/+|\/+$/g, '');
+          var newName = ($('#ds-move-name').value || '').trim();
+          var nameError = dsEntryNameError(newName);
+          if (!destDatastore) { showDsDialogError('请选择目标数据存储'); return; }
+          if (nameError) { showDsDialogError(nameError); $('#ds-move-name').focus(); return; }
+          action = 'datastores';
+          params = {
+            operation: 'move',
+            source_datastore: b.datastore,
+            source_path: dialog.entry.path,
+            dest_datastore: destDatastore,
+            dest_path: destPath,
+            new_name: newName,
+            confirm: '是'
+          };
+          successText = '文件已移动或重命名';
+        } else {
+          action = 'datastores';
+          params = { operation: 'delete', datastore: b.datastore, path: dialog.entry.path, confirm: '是' };
+          successText = '文件已删除';
+        }
+        var failureMessage = '';
+        var run = await runPlugin(action, params, null, null, function (_run, result) {
+          var raw = (result && result.output) || '';
+          var errorLine = raw.split(/\r?\n/).find(function (line) { return line.indexOf('错误：') === 0; });
+          failureMessage = (errorLine ? errorLine.replace(/^错误：\s*/, '') : '') || (result && result.error) || '操作失败';
+        });
+        var result = resultOf(run);
+        var ok = run && run.status === 'success' && result.status === 'success';
+        if (!ok) {
+          showDsDialogError(failureMessage || '操作失败');
+          return;
+        }
+        if (bridge && typeof bridge.toast === 'function') bridge.toast(successText, 'info');
+        closeDsDialog();
+        await browseDatastore(b.datastore, b.path);
+      }
+
       function resetHostScopedState() {
         closeVmOps();
         closeEditAdd();
         state.loaded = { overview: false, vms: false, datastores: false };
         state.datastoreData = null;
+        state.dsBrowser = null;
+        state.dsDialog = null;
+        var dsBrowser = $('#ds-browser');
+        if (dsBrowser) dsBrowser.hidden = true;
+        var dsDialog = $('#ds-dialog-overlay');
+        if (dsDialog) dsDialog.hidden = true;
+        var dsSummaryVisible = $('#datastore-summary');
+        if (dsSummaryVisible) dsSummaryVisible.hidden = false;
+        var dsFootVisible = $('#datastore-foot');
+        if (dsFootVisible) dsFootVisible.hidden = false;
         state.vms = [];
         state.selectedVmName = '';
         state.vmDetail = null;
@@ -3120,7 +3521,45 @@ function ji(i){return i>>>0}function it(i){return i|0}var qi="warn",L=()=>{},V=(
         btn.addEventListener('click', function () { activateTab(btn.dataset.tab); });
       });
       $('#overview-refresh-btn').addEventListener('click', loadOverview);
-      $('#datastore-refresh-btn').addEventListener('click', loadDatastores);
+      $('#datastore-refresh-btn').addEventListener('click', refreshDatastoreView);
+      $('#datastore-list').addEventListener('click', function (e) {
+        var button = e.target.closest('[data-ds-open]');
+        if (!button || button.disabled) return;
+        openDatastoreBrowser(button.getAttribute('data-ds-open'), '');
+      });
+      $('#ds-browser-back').addEventListener('click', backToDatastoreList);
+      $('#ds-browser-refresh').addEventListener('click', function () {
+        if (state.dsBrowser) browseDatastore(state.dsBrowser.datastore, state.dsBrowser.path);
+      });
+      $('#ds-new-folder-btn').addEventListener('click', function () { openDsDialog('mkdir'); });
+      $('#ds-breadcrumb').addEventListener('click', function (e) {
+        var crumb = e.target.closest('[data-ds-crumb]');
+        if (!crumb || !state.dsBrowser || state.busy) return;
+        browseDatastore(state.dsBrowser.datastore, crumb.getAttribute('data-ds-crumb') || '');
+      });
+      $('#ds-file-list').addEventListener('click', function (e) {
+        if (!state.dsBrowser || state.busy) return;
+        var enterBtn = e.target.closest('[data-ds-enter]');
+        if (enterBtn) {
+          browseDatastore(state.dsBrowser.datastore, enterBtn.getAttribute('data-ds-enter') || '');
+          return;
+        }
+        var actionBtn = e.target.closest('[data-ds-action]');
+        if (!actionBtn) return;
+        var action = actionBtn.getAttribute('data-ds-action');
+        var path = actionBtn.getAttribute('data-ds-path') || '';
+        if (action === 'move' || action === 'delete') openDsDialog(action, path);
+      });
+      $('#ds-dialog-close').addEventListener('click', closeDsDialog);
+      $('#ds-dialog-cancel').addEventListener('click', closeDsDialog);
+      $('#ds-dialog-confirm').addEventListener('click', confirmDsDialog);
+      $('#ds-dialog-overlay').addEventListener('click', function (e) { if (e.target === this) closeDsDialog(); });
+      $('#ds-dialog-body').addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' && e.target && e.target.tagName === 'INPUT') {
+          e.preventDefault();
+          confirmDsDialog();
+        }
+      });
       $('#host-select').addEventListener('change', function () {
         var nextHost = this.value;
         if (nextHost) applyHost(nextHost, false);
@@ -3149,6 +3588,8 @@ function ji(i){return i>>>0}function it(i){return i|0}var qi="warn",L=()=>{},V=(
       window.addEventListener('pagehide', disposeVmConsole);
       document.addEventListener('keydown', function (e) {
         if (e.key !== 'Escape') return;
+        var dsDialogOverlay = $('#ds-dialog-overlay');
+        if (dsDialogOverlay && !dsDialogOverlay.hidden) { closeDsDialog(); return; }
         var hostAddOverlay = $('#host-add-overlay');
         if (hostAddOverlay && !hostAddOverlay.hidden) { closeHostAdd(); return; }
         var addOverlay = $('#edit-add-overlay');

@@ -1,8 +1,8 @@
 {
   "id": "esxi-manager",
   "name": "ESXi 管理",
-  "version": "1.17.0",
-  "description": "独立主机管理页可新增、编辑、删除、设默认主机（密码以 RSA-OAEP 加密，不记明文）；可跳转 Host Client 后台登录。通过 HTTPS vSphere SOAP API 接入并管理 VMware ESXi：顶部主机概览、虚拟机、数据存储三标签，主机管理从页头进入。主机概览使用结构化仪表盘展示状态、硬件、CPU/内存/存储进度条、虚拟机/存储/网络清单与许可证，原始输出可折叠。虚拟机页采用 Host Client 风格主从布局，操作区为电源下拉 / 控制台 / 编辑 / 克隆 / 快照 / 删除（克隆与删除要求源虚拟机关机，开机或挂起时禁用并提示）；点击「克隆」打开独立克隆表单；电源下拉选中操作后仅弹确认框；编辑按 Host Client 编辑设置样式展示并修改 CPU、内存、硬盘、控制器、网卡、CD/DVD、显卡，可添加或移除设备；开机时硬件修改按热插拔处理；创建、注册、注销位于「更多操作」。「控制台」经平台代理连接 WebMKS，内嵌 noVNC 显示画面并支持键鼠与 Ctrl+Alt+Del；快照管理采用工具栏与树形列表，支持生成、还原、编辑、删除、全部删除与整合。",
+  "version": "1.18.0",
+  "description": "通过 HTTPS vSphere SOAP API 管理多台独立 VMware ESXi（页面可添加/编辑/删除主机，密码 RSA-OAEP 加密）。主区为「主机概览 / 虚拟机 / 数据存储」三标签，页头进入主机管理与 Host Client 后台登录。概览展示主机状态、硬件、CPU/内存/存储进度条、VM/存储/网络清单与许可证。虚拟机页为 Host Client 风格主从布局，操作含电源、控制台（平台代理 WebMKS + noVNC）、编辑、克隆、快照、删除；编辑可改 CPU/内存/磁盘容量/控制器/网卡/CD-DVD/显卡并增删硬件，创建、注册、注销在更多操作。数据存储页展示容量并支持文件浏览：进入文件夹、新建文件夹、重命名/移动、删除；搜索与浏览基于 HostDatastoreBrowser，写入使用 FileManager 并需确认。",
   "author": "OpsDeck",
   "icon": "server",
   "type": "local",
@@ -947,14 +947,28 @@
     },
     {
       "id": "datastores",
-      "name": "存储概览",
-      "description": "查看 ESXi 数据存储名称、类型、可访问状态、容量、可用空间与使用率；format=json 返回页面使用的结构化数据",
+      "name": "数据存储与文件管理",
+      "description": "查看 ESXi 数据存储容量/状态；通过 operation 选择概览（默认）、浏览文件夹、新建文件夹、移动/重命名、删除文件或文件夹。文件变更需要 confirm=是",
       "entry": "bin/esxi_manager.py",
       "args": [
         "datastores"
       ],
-      "timeout_seconds": 30,
+      "timeout_seconds": 120,
       "fields": [
+        {
+          "key": "operation",
+          "label": "操作",
+          "type": "select",
+          "options": [
+            "overview",
+            "browse",
+            "mkdir",
+            "move",
+            "delete"
+          ],
+          "default": "overview",
+          "placeholder": "overview 查看容量；browse 浏览文件；mkdir 新建文件夹；move 移动/重命名；delete 删除"
+        },
         {
           "key": "format",
           "label": "输出格式",
@@ -965,7 +979,74 @@
           ],
           "default": "text",
           "required": false,
-          "placeholder": "text：文本表格；json：数据存储页面使用的结构化数据"
+          "placeholder": "仅 overview 使用：text 文本表格；json 页面结构化数据"
+        },
+        {
+          "key": "datastore",
+          "label": "数据存储名称",
+          "type": "text",
+          "default": "",
+          "placeholder": "例如 datastore1"
+        },
+        {
+          "key": "path",
+          "label": "文件夹 / 文件路径",
+          "type": "text",
+          "default": "",
+          "placeholder": "相对数据存储根目录；浏览时指定文件夹，删除时指定目标完整路径"
+        },
+        {
+          "key": "name",
+          "label": "新文件夹名称",
+          "type": "text",
+          "default": "",
+          "placeholder": "mkdir 使用，例如 备份"
+        },
+        {
+          "key": "source_datastore",
+          "label": "源数据存储",
+          "type": "text",
+          "default": "",
+          "placeholder": "move 使用，例如 datastore1"
+        },
+        {
+          "key": "source_path",
+          "label": "源路径",
+          "type": "text",
+          "default": "",
+          "placeholder": "move 使用，源文件/文件夹相对路径"
+        },
+        {
+          "key": "dest_datastore",
+          "label": "目标数据存储",
+          "type": "text",
+          "default": "",
+          "placeholder": "move 使用，留空与源相同"
+        },
+        {
+          "key": "dest_path",
+          "label": "目标文件夹路径",
+          "type": "text",
+          "default": "",
+          "placeholder": "move 使用，留空表示根目录"
+        },
+        {
+          "key": "new_name",
+          "label": "新名称",
+          "type": "text",
+          "default": "",
+          "placeholder": "move 使用，例如 新文件名.iso"
+        },
+        {
+          "key": "confirm",
+          "label": "确认执行",
+          "type": "select",
+          "options": [
+            "否",
+            "是"
+          ],
+          "default": "否",
+          "placeholder": "mkdir / move / delete 前请选择「是」"
         },
         {
           "key": "target_host",

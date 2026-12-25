@@ -539,6 +539,7 @@ class EsxiClient:
         self._root_folder = None
         self._property_collector = None
         self._license_manager = None
+        self._file_manager = None
         self._folders = None
 
     def __enter__(self):
@@ -549,7 +550,7 @@ class EsxiClient:
         self.disconnect()
         return False
 
-    def _request(self, body):
+    def _request(self, body, allow_empty=False):
         envelope = (
             '<?xml version="1.0" encoding="UTF-8"?>'
             '<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" '
@@ -598,7 +599,11 @@ class EsxiClient:
         if status < 200 or status >= 300:
             raise EsxiError("ESXi 请求失败（HTTP %d）" % status)
         body_el = next((el for el in root.iter() if _local(el.tag) == "Body"), None)
-        if body_el is None or len(body_el) == 0:
+        if body_el is None:
+            raise EsxiError("ESXi 响应缺少 SOAP Body")
+        if len(body_el) == 0:
+            if allow_empty:
+                return None
             raise EsxiError("ESXi 响应缺少 SOAP Body")
         return body_el[0]
 
@@ -614,6 +619,7 @@ class EsxiClient:
         self._session_manager = _text(value, "sessionManager")
         self._property_collector = _text(value, "propertyCollector")
         self._license_manager = _text(value, "licenseManager")
+        self._file_manager = _text(value, "fileManager")
         about_el = _first(value, "about")
         if about_el is not None:
             self.about = {_local(child.tag): (child.text or "").strip() for child in about_el}
@@ -799,6 +805,109 @@ class EsxiClient:
                     seen.add(host)
                     hosts.append(host)
         return hosts
+
+    def datastore_search(self, datastore_name, path=""):
+        """List one datastore folder. Returns raw HostDatastoreBrowser file records."""
+        hosts = self.host_ids()
+        if not hosts:
+            raise EsxiError("未找到 ESXi 主机")
+        host_id = hosts[0]
+        props = self.retrieve("HostSystem", [host_id], ["datastoreBrowser"])
+        browser_refs = _mors(props.get(host_id, {}).get("datastoreBrowser"))
+        if not browser_refs:
+            raise EsxiError("无法定位主机的数据存储浏览器")
+        browser_id = browser_refs[0][1]
+        datastore_path = "[%s]" % datastore_name
+        if path:
+            datastore_path += " " + path
+        body = (
+            '<urn:SearchDatastore_Task><urn:_this type="HostDatastoreBrowser">%s</urn:_this>'
+            "<urn:datastorePath>%s</urn:datastorePath>"
+            "<urn:searchSpec><urn:details>"
+            "<urn:fileType>true</urn:fileType><urn:fileSize>true</urn:fileSize>"
+            "<urn:modification>true</urn:modification><urn:fileOwner>false</urn:fileOwner>"
+            "</urn:details><urn:matchPattern>*</urn:matchPattern><urn:sortFoldersFirst>true</urn:sortFoldersFirst>"
+            "</urn:searchSpec></urn:SearchDatastore_Task>"
+            % (xml_escape(browser_id), xml_escape(datastore_path))
+        )
+        response = self._request(body)
+        task_id = _scalar(_first(response, "returnval"))
+        if not task_id:
+            raise EsxiError("ESXi 未返回数据存储浏览任务")
+        self.wait_task(task_id, timeout=60)
+        task_props = self.retrieve("Task", [task_id], ["info.result"])
+        result_value = task_props.get(task_id, {}).get("info.result")
+        if result_value is None:
+            raise EsxiError("ESXi 数据存储浏览任务未返回结果")
+        entries = []
+        for file_el in _children(result_value, "file"):
+            raw_path = _text(file_el, "path")
+            name = raw_path.rstrip("/").rsplit("/", 1)[-1]
+            if not name:
+                continue
+            xsi_type = file_el.attrib.get("{http://www.w3.org/2001/XMLSchema-instance}type", "") or _text(file_el, "fileType")
+            size_text = _text(file_el, "fileSize")
+            try:
+                size = int(float(size_text)) if size_text else None
+            except (TypeError, ValueError):
+                size = None
+            entries.append(
+                {
+                    "name": name,
+                    "kind": "folder" if xsi_type == "FolderFileInfo" else "file",
+                    "xsi_type": xsi_type,
+                    "size": size,
+                    "modified": _text(file_el, "modification"),
+                }
+            )
+        return entries
+
+    def _file_manager_body(self, method, fields):
+        if not self._file_manager:
+            raise EsxiError("ESXi 未返回 FileManager 服务引用")
+        return '<urn:%s><urn:_this type="FileManager">%s</urn:_this>%s</urn:%s>' % (
+            method,
+            xml_escape(self._file_manager),
+            fields,
+            method,
+        )
+
+    def datastore_make_directory(self, datastore_path):
+        self._request(
+            self._file_manager_body(
+                "MakeDirectory",
+                "<urn:name>%s</urn:name><urn:createParentDirectories>false</urn:createParentDirectories>"
+                % xml_escape(datastore_path),
+            ),
+            allow_empty=True,
+        )
+
+    def datastore_delete(self, datastore_path, timeout=60):
+        response = self._request(
+            self._file_manager_body(
+                "DeleteDatastoreFile_Task",
+                "<urn:name>%s</urn:name><urn:force>true</urn:force>" % xml_escape(datastore_path),
+            )
+        )
+        task_id = _scalar(_first(response, "returnval"))
+        if not task_id:
+            raise EsxiError("ESXi 未返回数据存储删除任务")
+        self.wait_task(task_id, timeout)
+        return task_id
+
+    def datastore_move(self, source_path, destination_path, force=False, timeout=120):
+        response = self._request(
+            self._file_manager_body(
+                "MoveDatastoreFile_Task",
+                "<urn:sourceName>%s</urn:sourceName><urn:destinationName>%s</urn:destinationName><urn:force>%s</urn:force>"
+                % (xml_escape(source_path), xml_escape(destination_path), "true" if force else "false"),
+            )
+        )
+        task_id = _scalar(_first(response, "returnval"))
+        if not task_id:
+            raise EsxiError("ESXi 未返回数据存储移动任务")
+        self.wait_task(task_id, timeout)
+        return task_id
 
     def vm_ids(self):
         return [ref for typ, ref in self._collect_entities("vmFolder") if typ == "VirtualMachine"]
