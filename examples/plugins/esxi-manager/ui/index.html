@@ -878,6 +878,7 @@
         </div>
         <div class="vm-console-actions">
           <span class="vm-console-status" id="vm-console-status">未连接</span>
+          <button type="button" class="vm-console-btn" id="vm-console-paste" title="将本机剪贴板中的文本粘贴到虚拟机" disabled>粘贴文本</button>
           <button type="button" class="vm-console-btn" id="vm-console-cad" disabled>Ctrl+Alt+Del</button>
           <button type="button" class="vm-console-btn" id="vm-console-reconnect">重新连接</button>
           <button type="button" class="vm-console-btn" id="vm-console-close">关闭</button>
@@ -887,7 +888,7 @@
         <div class="vm-console-screen" id="vm-console-screen" tabindex="0" aria-label="虚拟机远程控制台画面"></div>
         <div class="vm-console-message" id="vm-console-message">正在连接虚拟机控制台…</div>
       </div>
-      <div class="vm-console-foot">点击画面后可发送键盘和鼠标输入；关闭窗口会断开控制台连接。</div>
+      <div class="vm-console-foot">点击画面后可发送键盘和鼠标输入；支持 Ctrl+V（macOS 为 ⌘+V）粘贴本机文本；关闭窗口会断开控制台连接。</div>
     </div>
   </div>
 
@@ -2090,6 +2091,8 @@ function ji(i){return i>>>0}function it(i){return i|0}var qi="warn",L=()=>{},V=(
         if (screen) screen.innerHTML = '';
         var cad = $('#vm-console-cad');
         if (cad) cad.disabled = true;
+        var paste = $('#vm-console-paste');
+        if (paste) paste.disabled = true;
       }
       function closeVmConsole() {
         disposeVmConsole();
@@ -2103,6 +2106,43 @@ function ji(i){return i>>>0}function it(i){return i|0}var qi="warn",L=()=>{},V=(
         return connected
           ? '控制台连接已断开，请点击「重新连接」重试。'
           : '无法连接虚拟机控制台。请确认虚拟机已开机、ESXi 主机可访问，并且当前账号具有控制台权限。';
+      }
+      function sendVmConsolePasteShortcut(rfb) {
+        setTimeout(function () {
+          if (state.consoleRfb !== rfb) return;
+          try {
+            rfb.focus();
+            rfb.sendKey(0xffe3, 'ControlLeft', true);
+            rfb.sendKey(0x76, 'KeyV', true);
+            rfb.sendKey(0x76, 'KeyV', false);
+            rfb.sendKey(0xffe3, 'ControlLeft', false);
+          } catch (e) { toast('发送 Ctrl+V 失败，请在虚拟机中手动粘贴', 'error'); }
+        }, 180);
+      }
+      function pasteVmConsoleFromClipboard() {
+        var rfb = state.consoleRfb;
+        if (!rfb) return;
+        if (!navigator.clipboard || typeof navigator.clipboard.readText !== 'function') {
+          toast('当前浏览器不支持读取剪贴板，请直接在虚拟机中粘贴文本', 'error');
+          return;
+        }
+        navigator.clipboard.readText().then(function (text) {
+          if (state.consoleRfb !== rfb) return;
+          if (!text) { toast('本机剪贴板中没有文本', 'info'); return; }
+          try {
+            rfb.clipboardPasteFrom(text);
+          } catch (e) {
+            toast('同步剪贴板文本失败，请在虚拟机中手动粘贴', 'error');
+            return;
+          }
+          toast('已粘贴本机剪贴板文本到虚拟机', 'info');
+          sendVmConsolePasteShortcut(rfb);
+        }).catch(function (err) {
+          var hint = err && err.name === 'NotAllowedError'
+            ? '请允许浏览器读取剪贴板后重试'
+            : '请确认浏览器允许访问剪贴板后重试';
+          toast('无法读取本机剪贴板：' + hint, 'error');
+        });
       }
       function connectVmConsole() {
         if (!state.selectedVmName) return;
@@ -2159,6 +2199,7 @@ function ji(i){return i>>>0}function it(i){return i|0}var qi="warn",L=()=>{},V=(
           showVmConsoleMessage('');
           setVmConsoleStatus('已连接', 'ok');
           $('#vm-console-cad').disabled = false;
+          $('#vm-console-paste').disabled = false;
           try { rfb.focus(); } catch (e) { /* 忽略焦点异常 */ }
         });
         rfb.addEventListener('disconnect', function () {
@@ -2166,6 +2207,7 @@ function ji(i){return i>>>0}function it(i){return i|0}var qi="warn",L=()=>{},V=(
           state.consoleRfb = null;
           state.consoleSocket = null;
           $('#vm-console-cad').disabled = true;
+          $('#vm-console-paste').disabled = true;
           setVmConsoleStatus(connected ? '已断开' : '连接失败', 'error');
           showVmConsoleMessage(connected ? vmConsoleFailureText(true) : (failureHint || vmConsoleFailureText(false)));
         });
@@ -2180,6 +2222,11 @@ function ji(i){return i>>>0}function it(i){return i|0}var qi="warn",L=()=>{},V=(
           failureHint = '控制台安全校验失败' + (reason ? '：' + reason : '，请点击「重新连接」重试。');
           setVmConsoleStatus('校验失败', 'error');
           showVmConsoleMessage(failureHint);
+        });
+        rfb.addEventListener('clipboard', function (event) {
+          var text = event && event.detail && event.detail.text;
+          if (!text || !navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') return;
+          try { navigator.clipboard.writeText(text).catch(function () { /* 浏览器拒绝写入时忽略 */ }); } catch (e) { /* 忽略 */ }
         });
       }
       function openVmConsole() {
@@ -2734,12 +2781,24 @@ function ji(i){return i>>>0}function it(i){return i|0}var qi="warn",L=()=>{},V=(
       $('#vm-ops-overlay').addEventListener('click', function (e) { if (e.target === this) closeVmOps(); });
       $('#vm-console-close').addEventListener('click', closeVmConsole);
       $('#vm-console-reconnect').addEventListener('click', connectVmConsole);
+      $('#vm-console-paste').addEventListener('click', pasteVmConsoleFromClipboard);
       $('#vm-console-cad').addEventListener('click', function () {
         if (!state.consoleRfb) return;
         try { state.consoleRfb.sendCtrlAltDel(); } catch (e) { toast('发送 Ctrl+Alt+Del 失败', 'error'); }
       });
       $('#vm-console-overlay').addEventListener('click', function (e) { if (e.target === this) closeVmConsole(); });
       window.addEventListener('pagehide', disposeVmConsole);
+      document.addEventListener('keydown', function (e) {
+        if (!state.consoleRfb) return;
+        var overlay = $('#vm-console-overlay');
+        if (!overlay || overlay.hidden) return;
+        if (!(e.ctrlKey || e.metaKey) || e.altKey || (e.key.toLowerCase() !== 'v' && e.code !== 'KeyV')) return;
+        var target = e.target;
+        if (target && target.closest && target.closest('input, textarea, [contenteditable="true"]')) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        pasteVmConsoleFromClipboard();
+      }, true);
       document.addEventListener('keydown', function (e) {
         if (e.key !== 'Escape') return;
         var hostAddOverlay = $('#host-add-overlay');
