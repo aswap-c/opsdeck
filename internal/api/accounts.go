@@ -60,11 +60,10 @@ func (h *handler) fillAccountStats(accounts []model.AssetAccount) {
 		AccountID uint
 		Total     int64
 	}{}
-	h.db.Raw(`SELECT account_id, COUNT(DISTINCT host_id) AS total FROM (
-		SELECT host_id, account_id FROM host_accounts
-		UNION
-		SELECT id AS host_id, account_id FROM hosts WHERE account_id IS NOT NULL
-	) x GROUP BY account_id`).
+	h.db.Model(&model.Host{}).
+		Select("account_id, count(*) AS total").
+		Where("account_id IS NOT NULL").
+		Group("account_id").
 		Scan(&rows)
 	counts := make(map[uint]int64, len(rows))
 	for _, r := range rows {
@@ -219,7 +218,7 @@ func (h *handler) updateAccount(c *gin.Context) {
 		return
 	}
 	var hostCount int64
-	hostCount, _ = service.AccountHostCount(h.db, acc.ID)
+	h.db.Model(&model.Host{}).Where("account_id = ?", acc.ID).Count(&hostCount)
 	acc.HostCount = hostCount
 	acc.HasSecret = acc.Password != "" || acc.PrivateKey != ""
 	writeAudit(c, h.db, "编辑资产账号", acc.Name, "登录用户："+acc.Username+"，认证方式："+acc.AuthType)
@@ -237,7 +236,8 @@ func (h *handler) deleteAccount(c *gin.Context) {
 		fail(c, http.StatusNotFound, "资产账号不存在")
 		return
 	}
-	refs, _ := service.AccountHostCount(h.db, acc.ID)
+	var refs int64
+	h.db.Model(&model.Host{}).Where("account_id = ?", acc.ID).Count(&refs)
 	if refs > 0 {
 		fail(c, http.StatusBadRequest, "该账号正被 "+strconv.FormatInt(refs, 10)+" 台主机引用，请先解除主机绑定后再删除")
 		return

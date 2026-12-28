@@ -29,18 +29,6 @@ func (h *handler) loadSFTPHost(c *gin.Context, rawID string) (*model.Host, bool)
 		fail(c, http.StatusNotFound, "主机不存在")
 		return nil, false
 	}
-	accountID, ok := h.selectConnectionAccount(c, &host, func() string {
-		if raw := strings.TrimSpace(c.Query("account_id")); raw != "" {
-			return raw
-		}
-		return strings.TrimSpace(c.PostForm("account_id"))
-	}())
-	if !ok {
-		return nil, false
-	}
-	if accountID > 0 {
-		host.AccountID = &accountID
-	}
 	return &host, true
 }
 

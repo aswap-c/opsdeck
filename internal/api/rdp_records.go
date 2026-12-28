@@ -69,7 +69,6 @@ func finalizeRdpSessionByRef(db *gorm.DB, ref string) {
 func (h *handler) createRdpSession(c *gin.Context) {
 	var req struct {
 		HostID     uint   `json:"host_id"`
-		AccountID  uint   `json:"account_id"`
 		Resolution string `json:"resolution"`
 		VideoMime  string `json:"video_mime"`
 		SessionRef string `json:"session_ref"`
@@ -82,13 +81,6 @@ func (h *handler) createRdpSession(c *gin.Context) {
 	if err := h.db.First(&host, req.HostID).Error; err != nil {
 		fail(c, http.StatusNotFound, "主机不存在")
 		return
-	}
-	accountID, ok := h.selectConnectionAccount(c, &host, strconv.FormatUint(uint64(req.AccountID), 10))
-	if !ok {
-		return
-	}
-	if accountID > 0 {
-		host.AccountID = &accountID
 	}
 	if host.Protocol != model.ProtocolRDP {
 		fail(c, http.StatusBadRequest, "该主机未配置为 RDP 远程桌面协议")

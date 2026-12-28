@@ -28,10 +28,7 @@ func Init(cfg *config.Config) (*gorm.DB, error) {
 		sqlDB.SetMaxOpenConns(1)
 	}
 
-	if err := db.AutoMigrate(&model.User{}, &model.AssetAccount{}, &model.Host{}, &model.HostAccount{}, &model.HostGroup{}, &model.JumpRoute{}, &model.Execution{}, &model.CronTask{}, &model.DeployTemplate{}, &model.DeployTemplateFile{}, &model.DeployRun{}, &model.TerminalSession{}, &model.RdpVideoChunk{}, &model.SystemSetting{}, &model.Plugin{}, &model.PluginRun{}, &model.AuditLog{}); err != nil {
-		return nil, err
-	}
-	if err := syncHostAccountBindings(db); err != nil {
+	if err := db.AutoMigrate(&model.User{}, &model.AssetAccount{}, &model.Host{}, &model.HostGroup{}, &model.JumpRoute{}, &model.Execution{}, &model.CronTask{}, &model.DeployTemplate{}, &model.DeployTemplateFile{}, &model.DeployRun{}, &model.TerminalSession{}, &model.RdpVideoChunk{}, &model.SystemSetting{}, &model.Plugin{}, &model.PluginRun{}, &model.AuditLog{}); err != nil {
 		return nil, err
 	}
 	if err := normalizeHostProtocols(db); err != nil {
@@ -51,26 +48,6 @@ func Init(cfg *config.Config) (*gorm.DB, error) {
 		return nil, err
 	}
 	return db, nil
-}
-
-// syncHostAccountBindings 将旧版 hosts.account_id 自动迁移为一对多的主机账号绑定。
-func syncHostAccountBindings(db *gorm.DB) error {
-	var hosts []model.Host
-	if err := db.Where("account_id IS NOT NULL AND account_id > 0").Find(&hosts).Error; err != nil {
-		return err
-	}
-	for _, host := range hosts {
-		var count int64
-		if err := db.Model(&model.HostAccount{}).Where("host_id = ? AND account_id = ?", host.ID, *host.AccountID).Count(&count).Error; err != nil {
-			return err
-		}
-		if count == 0 {
-			if err := db.Create(&model.HostAccount{HostID: host.ID, AccountID: *host.AccountID}).Error; err != nil {
-				return err
-			}
-		}
-	}
-	return nil
 }
 
 // normalizeHostProtocols 为旧数据补齐连接协议（默认 ssh）。

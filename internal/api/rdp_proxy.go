@@ -280,13 +280,6 @@ func (h *handler) rdpProxy(c *gin.Context) {
 		fail(c, http.StatusNotFound, "主机不存在")
 		return
 	}
-	accountID, ok := h.selectConnectionAccount(c, &host, c.Query("account_id"))
-	if !ok {
-		return
-	}
-	if accountID > 0 {
-		host.AccountID = &accountID
-	}
 	if host.Protocol != model.ProtocolRDP {
 		fail(c, http.StatusBadRequest, "该主机未配置为 RDP 远程桌面协议")
 		return

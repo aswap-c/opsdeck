@@ -1364,8 +1364,6 @@
     const initialGroup = host ? (host.group_name || '默认分组') : (presetGroup || '默认分组');
     const accounts = hostCache.accounts || [];
     const selectedAccountId = host && host.account_id ? Number(host.account_id) : 0;
-    const boundAccountIDs = {};
-    (host && host.accounts || []).forEach(function (account) { boundAccountIDs[Number(account.account_id)] = true; });
     function chosenAccount() {
       const sel = $('#host-account-select');
       if (!sel) return null;
@@ -1391,19 +1389,13 @@
         '<div class="field"><label class="required">IP 地址</label><input class="input" name="ip" value="' + esc(host ? host.ip : '') + '" placeholder="10.0.0.12"></div>' +
         '<div class="field"><label id="host-port-label">' + (proto === 'rdp' ? 'RDP 端口' : 'SSH 端口') + '</label><input class="input" name="port" type="number" min="1" max="65535" value="' + (host ? (host.port || defaultPort) : defaultPort) + '"></div>' +
         '<div class="field" id="host-username-field"><label class="required">登录用户</label><input class="input" name="username" value="' + esc(host ? host.username : 'root') + '" placeholder="' + (proto === 'rdp' ? 'Administrator' : 'root') + '"></div>' +
-        '<div class="field full"><label>默认资产账号（可复用）</label><select class="input" name="account_id" id="host-account-select">' +
+        '<div class="field full"><label>资产账号（可复用）</label><select class="input" name="account_id" id="host-account-select">' +
           '<option value="0">不使用，手动填写登录用户与凭据</option>' +
           accounts.map(function (a) {
             return '<option value="' + a.id + '" data-auth="' + esc(a.auth_type) + '"' + (selectedAccountId === Number(a.id) ? ' selected' : '') + '>' +
               esc(a.name) + '（' + esc(a.username) + ' · ' + (a.auth_type === 'key' ? 'SSH 私钥' : '密码') + '）</option>';
           }).join('') +
         '</select><div class="hint" id="host-account-hint">选择已有资产账号后，主机登录用户与凭据由账号统一提供，可被多台主机复用；也可先到「资产账号」页面新增。</div></div>' +
-        '<div class="field full" id="host-account-multi-field"><label>其他可用账号（可多选）</label><div id="host-account-multi" style="display:flex;gap:6px 18px;flex-wrap:wrap">' +
-          (accounts.length ? accounts.map(function (a) {
-            return '<label class="check-line"><input type="checkbox" name="account_ids_extra" value="' + a.id + '"' + (boundAccountIDs[Number(a.id)] ? ' checked' : '') + '> ' +
-              esc(a.name) + '（' + esc(a.username) + ' · ' + (a.auth_type === 'key' ? 'SSH 私钥' : '密码') + '）</label>';
-          }).join('') : '<span class="muted">暂无资产账号，可先到「资产账号」页面新增</span>') +
-        '</div><div class="hint">勾选后同一台主机可绑定多个账号；某个账号是否可用最终由角色授权决定。</div></div>' +
         '<div class="field"><label>分组</label><select class="input" id="host-group-select">' + groupOptions + '</select><input class="input" id="host-group-new" maxlength="64" placeholder="输入新分组名称，例如 web-prod" style="display:none;margin-top:6px"></div>' +
         '<div class="field"><label>操作系统</label><input class="input" name="os" value="' + esc(host ? host.os : '') + '" placeholder="' + (proto === 'rdp' ? '例如 Windows Server 2022' : '例如 Ubuntu 22.04') + '"></div>' +
         '<div class="field"><label>连接协议</label><select class="input" name="protocol" id="host-protocol-select">' +
@@ -1430,13 +1422,7 @@
         const form = $('#host-form');
         const fd = new FormData(form);
         const protocol = String(fd.get('protocol') || 'ssh');
-        let acc = chosenAccount();
-        let accountIDs = acc ? [Number(acc.id)] : [];
-        form.querySelectorAll('input[name="account_ids_extra"]:checked').forEach(function (checkbox) {
-          const id = Number(checkbox.value);
-          if (id && accountIDs.indexOf(id) < 0) accountIDs.push(id);
-        });
-        if (!acc && accountIDs.length) acc = accounts.find(function (item) { return Number(item.id) === accountIDs[0]; }) || null;
+        const acc = chosenAccount();
         const payload = {
           name: String(fd.get('name') || '').trim(),
           ip: String(fd.get('ip') || '').trim(),
@@ -1445,7 +1431,6 @@
           protocol: protocol,
           auth_type: protocol === 'rdp' ? 'password' : (acc ? acc.auth_type : String(fd.get('auth_type') || 'password')),
           account_id: acc ? Number(acc.id) : 0,
-          account_ids: accountIDs,
           group_name: currentGroupName(),
           tags: String(fd.get('tags') || '').trim(),
           os: String(fd.get('os') || '').trim(),
@@ -2389,33 +2374,7 @@
     tree.innerHTML = roots.map(function (n) { return renderNode(n, 0); }).join('') || '<div class="term-tree-empty">暂无可用主机</div>';
   }
 
-  function chooseTerminalAccount(host, actionLabel) {
-    return new Promise(function (resolve) {
-      const accounts = host.accounts || [];
-      let settled = false;
-      const done = function (value) { if (!settled) { settled = true; resolve(value); } };
-      const body = '<div class="form-grid"><div class="field full"><label>登录账号</label><div style="display:flex;flex-direction:column;gap:9px">' +
-        accounts.map(function (account) {
-          return '<label class="check-line"><input type="radio" name="term-login-account" value="' + account.account_id + '"' + (account.is_default ? ' checked' : '') + '> ' +
-            esc(account.name) + '（' + esc(account.username) + ' · ' + (account.auth_type === 'key' ? 'SSH 私钥' : '密码') + '）' + (account.is_default ? ' · 默认' : '') + '</label>';
-        }).join('') +
-        '</div><div class="hint">管理员可以使用主机绑定的任意账号；操作员仅使用默认账号。</div></div></div>';
-      openModal({
-        title: '选择登录账号 · ' + host.name,
-        body: body,
-        okText: actionLabel || '打开终端',
-        onOk: async function () {
-          const checked = document.querySelector('input[name="term-login-account"]:checked');
-          if (!checked) { toast('请选择登录账号', 'error'); return false; }
-          done(Number(checked.value));
-          return true;
-        },
-        onClose: function () { done(0); }
-      });
-    });
-  }
-
-  function openTermSession(hostId, accountId) {
+  function openTermSession(hostId) {
     hostId = String(hostId || '');
     if (!hostId) { toast('请先选择目标主机', 'error'); return; }
     const host = (termState.hosts || []).find(function (h) { return String(h.id) === hostId; });
@@ -2424,18 +2383,9 @@
       toast('终端组件加载失败', 'error');
       return;
     }
-    const accounts = host.accounts || [];
-    const requestedAccountID = Number(accountId) || 0;
-    if (!requestedAccountID && accounts.length > 1 && state.user && state.user.role === 'admin') {
-      chooseTerminalAccount(host).then(function (picked) {
-        if (picked) openTermSession(hostId, picked);
-      });
-      return;
-    }
-    const sessionAccountID = requestedAccountID || Number(host.account_id) || 0;
 
     // 同一主机已有进行中的会话则直接切换；已结束的旧会话关闭后重新打开
-    const existing = termState.sessions.find(function (s) { return String(s.hostId) === hostId && Number(s.accountId || 0) === sessionAccountID; });
+    const existing = termState.sessions.find(function (s) { return String(s.hostId) === hostId; });
     if (existing) {
       const alive = existing.ws && existing.ws.readyState !== WebSocket.CLOSING && existing.ws.readyState !== WebSocket.CLOSED && existing.status !== 'closed' && existing.status !== 'error';
       if (alive) {
@@ -2477,7 +2427,6 @@
       hostName: host.name,
       hostIp: host.ip,
       hostPort: host.port || 22,
-      accountId: sessionAccountID,
       term: term,
       fit: fit,
       ws: null,
@@ -2505,7 +2454,6 @@
       cols: String(term.cols),
       rows: String(term.rows)
     });
-    if (sessionAccountID) qs.set('account_id', String(sessionAccountID));
     let ws;
     try {
       ws = new WebSocket(proto + '://' + location.host + '/api/terminal?' + qs.toString());
@@ -2571,7 +2519,7 @@
 
   /* ============================== SFTP 文件传输 ============================== */
 
-  const sftpState = { hostId: null, hostName: '', accountId: 0, path: '', entries: [], modal: null, uploading: false };
+  const sftpState = { hostId: null, hostName: '', path: '', entries: [], modal: null, uploading: false };
 
   function sftpFmtSize(n) {
     n = Number(n) || 0;
@@ -2626,7 +2574,6 @@
     const list = el.querySelector('#sftp-list');
     if (list) list.innerHTML = '<div class="sftp-empty"><span class="spinner sm"></span><span>加载中…</span></div>';
     const qs = new URLSearchParams({ host_id: sftpState.hostId, path: p || '' });
-    if (sftpState.accountId) qs.set('account_id', String(sftpState.accountId));
     try {
       const res = await api('/sftp/list?' + qs.toString());
       if (sftpModalEl() !== el) return;
@@ -2652,7 +2599,6 @@
     }
     try {
       const qs = new URLSearchParams({ host_id: sftpState.hostId, path: remotePath });
-      if (sftpState.accountId) qs.set('account_id', String(sftpState.accountId));
       const res = await fetch('/api/sftp/download?' + qs.toString(), {
         headers: { Authorization: 'Bearer ' + state.token }
       });
@@ -2711,7 +2657,6 @@
         if (status) status.textContent = '上传中 ' + (i + 1) + '/' + total + '：' + file.name;
         const fd = new FormData();
         fd.append('host_id', hostId);
-        if (sftpState.accountId) fd.append('account_id', String(sftpState.accountId));
         fd.append('path', dir);
         fd.append('file', file, file.name);
         let res;
@@ -2750,7 +2695,6 @@
     }
     sftpState.modal = null;
     sftpState.hostId = null;
-    sftpState.accountId = 0;
     sftpState.uploading = false;
   }
 
@@ -2763,7 +2707,6 @@
     if (sftpState.modal) closeSftpModal();
     sftpState.hostId = hostId;
     sftpState.hostName = hostName;
-    sftpState.accountId = active && String(active.hostId) === String(hostId) ? Number(active.accountId) || 0 : (host ? Number(host.account_id) || 0 : 0);
     sftpState.path = '';
     sftpState.entries = [];
 
@@ -5091,14 +5034,13 @@
     const seenGroup = {};
     groups.forEach(function (group) {
       const members = hosts.filter(function (host) { return (host.group_name || '默认分组') === group.name; });
-      const resources = [{ key: 'group:' + group.id + ':all', name: '*', subtitle: '该分组全部主机（' + members.length + ' 台）', actions: all.slice(), accountNote: '按主机账号' }];
+      const resources = [{ key: 'group:' + group.id + ':all', name: '*', subtitle: '该分组全部主机（' + members.length + ' 台）', actions: all.slice() }];
       members.forEach(function (host) {
         resources.push({
           key: 'host:' + host.id,
           name: host.name,
           subtitle: (host.protocol || 'ssh').toUpperCase() + ' · ' + host.ip,
-          actions: ['view', 'update', 'delete'],
-          accounts: host.accounts || []
+          actions: ['view', 'update', 'delete']
         });
       });
       seenGroup[group.name] = true;
@@ -5109,7 +5051,7 @@
       catalog.push({
         key: 'hostgroup:other', source: 'host', label: '未分组资产',
         resources: orphanHosts.map(function (host) {
-          return { key: 'host:' + host.id, name: host.name, subtitle: (host.protocol || 'ssh').toUpperCase() + ' · ' + host.ip, actions: ['view', 'update', 'delete'], accounts: host.accounts || [] };
+          return { key: 'host:' + host.id, name: host.name, subtitle: (host.protocol || 'ssh').toUpperCase() + ' · ' + host.ip, actions: ['view', 'update', 'delete'] };
         })
       });
     }
@@ -5164,19 +5106,6 @@
     return true;
   }
 
-  function permissionPreviewAccountCell(roleKey, resource) {
-    if (resource.accountNote) return '<span class="muted">' + esc(resource.accountNote) + '</span>';
-    if (!Array.isArray(resource.accounts)) return '<span class="muted">—</span>';
-    if (!resource.accounts.length) return '<span class="muted">未绑定资产账号</span>';
-    return resource.accounts.map(function (account) {
-      let allowed = false;
-      if (roleKey === 'admin') allowed = true;
-      else if (roleKey === 'operator') allowed = !!account.is_default;
-      return '<span class="tag ' + (allowed ? 'tag-green' : 'tag-plain') + '" title="' + (allowed ? '当前角色可用' : '当前角色不可用或不在默认账号规则内') + '">' +
-        esc(account.name) + '（' + esc(account.username) + '）' + (account.is_default ? ' · 默认' : '') + '</span>';
-    }).join(' ');
-  }
-
   async function renderPermissionsPreview(root) {
     const results = await Promise.all([api('/users'), api('/hosts'), api('/groups'), api('/plugins')]);
     const data = {
@@ -5212,7 +5141,6 @@
         }).join('');
         return '<tr class="pp-resource-row">' + rowStart +
           '<td><div class="cell-strong">' + esc(resource.name) + '</div>' + (resource.subtitle ? '<div class="cell-sub">' + esc(resource.subtitle) + '</div>' : '') + '</td>' +
-          '<td class="pp-account-cell">' + permissionPreviewAccountCell(roleKey, resource) + '</td>' +
           checks + '</tr>';
       }).join('');
     }).join('');
@@ -5249,10 +5177,10 @@
       '<div id="pp-panel-matrix" class="pp-panel">' +
         '<div class="card" style="margin-top:14px">' +
           '<div class="card-head"><h3>资源权限矩阵</h3><button type="button" class="btn primary" id="pp-save-grants">' + I.check + '保存授权</button></div>' +
-          '<div class="table-wrap"><table class="pp-matrix"><thead><tr><th>资源分组</th><th>资源名称</th><th>授权账号</th>' +
+          '<div class="table-wrap"><table class="pp-matrix"><thead><tr><th>资源分组</th><th>资源名称</th>' +
             PERMISSION_PREVIEW_ACTIONS.map(function (a) { return '<th class="pp-check-cell">' + a.label + '</th>'; }).join('') +
           '</tr></thead><tbody>' + rowsHtml + '</tbody></table></div>' +
-          '<div class="card-foot-note">插件动作由已安装插件自动生成；当前预览按动作 ID 归类到查看 / 列表 / 创建 / 修改 / 删除。授权账号按当前角色显示：管理员可用全部绑定账号，操作员仅默认账号，只读成员不可连接。勾选“未适用的操作”会被禁用。</div>' +
+          '<div class="card-foot-note">插件动作由已安装插件自动生成；当前预览按动作 ID 归类到查看 / 列表 / 创建 / 修改 / 删除。勾选“未适用的操作”会被禁用。</div>' +
         '</div>' +
       '</div>' +
       '<div id="pp-panel-users" class="pp-panel" hidden>' +
@@ -5303,7 +5231,6 @@
   const rdpState = {
     session: null,
     host: null,
-    accountId: 0,
     abort: null,
     connecting: false,
     connected: false,
@@ -5475,7 +5402,7 @@
     if (rdpRecord) rdpBeaconFinishRecord('页面关闭');
   });
 
-  async function rdpStartRecord(session, canvas, host, resolution, recordRef, accountID) {
+  async function rdpStartRecord(session, canvas, host, resolution, recordRef) {
     const mime = rdpPickVideoMime();
     let created = null;
     try {
@@ -5483,7 +5410,6 @@
         method: 'POST',
         body: {
           host_id: host.id,
-          account_id: accountID || 0,
           resolution: resolution ? (resolution.w + 'x' + resolution.h) : '',
           video_mime: mime,
           session_ref: recordRef
@@ -6559,15 +6485,6 @@
   async function connectRdp() {
     if (rdpState.connecting || rdpState.session || !rdpState.host) return;
     const host = rdpState.host;
-    if (!rdpState.accountId) {
-      if (state.user && state.user.role === 'admin' && (host.accounts || []).length > 1) {
-        const picked = await chooseTerminalAccount(host, '打开远程桌面');
-        if (!picked) return;
-        rdpState.accountId = picked;
-      } else {
-        rdpState.accountId = Number(host.account_id) || 0;
-      }
-    }
     const seq = ++rdpState.seq;
     const recordRef = rdpNewSessionRef();
     const connectBtn = rdpEl('#rdp-connect');
@@ -6585,7 +6502,7 @@
     rdpSetOverlay('正在获取登录凭据…');
     let cred = null;
     try {
-      cred = await api('/hosts/' + host.id + '/rdp-credentials' + (rdpState.accountId ? '?account_id=' + encodeURIComponent(rdpState.accountId) : ''));
+      cred = await api('/hosts/' + host.id + '/rdp-credentials');
       if (rdpState.seq !== seq) { cred = null; return; }
       rdpSetOverlay('正在加载远程桌面组件…');
       if (!rdpWasm) {
@@ -6600,7 +6517,7 @@
       rdpSetStatus('connecting', '正在连接…');
 
       const wsProto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const proxyUrl = wsProto + '//' + location.host + '/api/rdp/proxy?host_id=' + encodeURIComponent(host.id) + '&token=' + encodeURIComponent(state.token) + '&session_ref=' + encodeURIComponent(recordRef) + (rdpState.accountId ? '&account_id=' + encodeURIComponent(rdpState.accountId) : '');
+      const proxyUrl = wsProto + '//' + location.host + '/api/rdp/proxy?host_id=' + encodeURIComponent(host.id) + '&token=' + encodeURIComponent(state.token) + '&session_ref=' + encodeURIComponent(recordRef);
 
       const builder = new mod.SessionBuilder();
       builder.username(cred.username);
@@ -6689,7 +6606,7 @@
       rdpState.abort = new AbortController();
       bindRdpInput(canvas, session, mod, rdpState.abort.signal);
       canvas.focus();
-      rdpStartRecord(session, canvas, host, { w: ds.width, h: ds.height }, recordRef, rdpState.accountId);
+      rdpStartRecord(session, canvas, host, { w: ds.width, h: ds.height }, recordRef);
       rdpClipboardStart(session);
 
       session.run().then(function (info) {
@@ -6960,7 +6877,6 @@
     }
 
     const port = host.port || 3389;
-    if (!rdpState.host || rdpState.host.id !== host.id) rdpState.accountId = 0;
     rdpState.host = host;
     const selectedRes = storedRdpResolution();
     const resOptions = RDP_RESOLUTIONS.map(function (r) {
