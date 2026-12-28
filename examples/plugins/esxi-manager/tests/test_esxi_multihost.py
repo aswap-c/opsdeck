@@ -289,6 +289,16 @@ class MultiHostConfigTests(unittest.TestCase):
             self.assertNotIn("secret-1", json.dumps(payload))
             self.assertNotIn("secret-2", json.dumps(payload))
 
+    @unittest.skipUnless(shutil.which("openssl"), "需要 openssl 才能测试 host_list 公钥")
+    def test_host_list_without_config_returns_empty_list_and_public_key(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "esxi.json"
+            with mock.patch.dict(os.environ, {"OPS_ESXI_MANAGER_CONFIG": str(path)}):
+                payload = json.loads(esxi_manager.get_host_list())
+            self.assertEqual(payload["hosts"], [])
+            self.assertEqual(payload["default_host"], "")
+            self.assertTrue(payload["host_public_key"])
+
     def test_edit_default_and_delete_host_config(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             path = Path(temp_dir) / "esxi.json"

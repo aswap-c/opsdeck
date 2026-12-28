@@ -193,8 +193,15 @@ HOST_PATHS = [
 
 def get_host_list():
     """Return configured ESXi host metadata for the UI selector; never includes passwords."""
-    hosts = list_config_hosts()
-    default_id = next((item["id"] for item in hosts if item.get("default")), hosts[0]["id"])
+    try:
+        hosts = list_config_hosts()
+    except ConfigError as exc:
+        # A freshly installed plugin may not have a host config yet. Keep the
+        # page usable so the first host can be added from the management UI.
+        if "未找到 ESXi 插件配置文件" not in str(exc):
+            raise
+        hosts = []
+    default_id = next((item["id"] for item in hosts if item.get("default")), hosts[0]["id"] if hosts else "")
     payload = {
         "hosts": [
             {

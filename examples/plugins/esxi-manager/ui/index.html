@@ -1408,6 +1408,8 @@ function ji(i){return i>>>0}function it(i){return i|0}var qi="warn",L=()=>{},V=(
         if (!state.hosts.length) {
           wrap.hidden = true;
           select.disabled = true;
+          var emptyAddBtn = $('#host-add-btn');
+          if (emptyAddBtn) emptyAddBtn.disabled = state.busy;
           renderHostAdminLink();
           renderHostManager();
           return;
@@ -2358,10 +2360,17 @@ function ji(i){return i>>>0}function it(i){return i|0}var qi="warn",L=()=>{},V=(
           try { data = JSON.parse(result.output || ''); }
           catch (parseErr) { throw new Error('已配置主机列表数据解析失败'); }
           var hosts = data && Array.isArray(data.hosts) ? data.hosts : [];
-          if (!hosts.length) throw new Error('插件配置中没有可用的 ESXi 主机');
           state.hosts = hosts;
           state.hostPublicKey = typeof data.host_public_key === 'string' ? data.host_public_key : '';
           state.hostAddUnavailable = typeof data.host_add_unavailable === 'string' ? data.host_add_unavailable : '';
+          if (!hosts.length) {
+            state.currentHost = '';
+            if (loading) loading.hidden = true;
+            renderHostSwitcher();
+            openHostManager();
+            setStatus('尚未配置主机', '');
+            return;
+          }
           var saved = '';
           try { saved = window.localStorage.getItem('opsdeck_esxi_host') || ''; } catch (e) { /* ignore */ }
           var hasSaved = hosts.some(function (host) { return host.id === saved; });

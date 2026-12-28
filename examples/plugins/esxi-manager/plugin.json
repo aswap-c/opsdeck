@@ -1,8 +1,8 @@
 {
   "id": "esxi-manager",
   "name": "ESXi 管理",
-  "version": "1.18.0",
-  "description": "通过 HTTPS vSphere SOAP API 管理多台独立 VMware ESXi（页面可添加/编辑/删除主机，密码 RSA-OAEP 加密）。主区为「主机概览 / 虚拟机 / 数据存储」三标签，页头进入主机管理与 Host Client 后台登录。概览展示主机状态、硬件、CPU/内存/存储进度条、VM/存储/网络清单与许可证。虚拟机页为 Host Client 风格主从布局，操作含电源、控制台（平台代理 WebMKS + noVNC）、编辑、克隆、快照、删除；编辑可改 CPU/内存/磁盘容量/控制器/网卡/CD-DVD/显卡并增删硬件，创建、注册、注销在更多操作。数据存储页展示容量并支持文件浏览：进入文件夹、新建文件夹、重命名/移动、删除；搜索与浏览基于 HostDatastoreBrowser，写入使用 FileManager 并需确认。",
+  "version": "1.19.0",
+  "description": "通过 HTTPS vSphere SOAP API 管理多台独立 VMware ESXi（页面可添加/编辑/删除主机，密码 RSA-OAEP 加密）。主区为「主机概览 / 虚拟机 / 数据存储」三标签，页头进入主机管理与 Host Client 后台登录。概览展示主机状态、硬件、CPU/内存/存储进度条、VM/存储/网络清单与许可证。虚拟机页为 Host Client 风格主从布局，操作含电源、控制台（平台代理 WebMKS + noVNC）、编辑、克隆、快照、删除；编辑可改 CPU/内存/磁盘容量/控制器/网卡/CD-DVD/显卡并增删硬件，创建、注册、注销在更多操作。数据存储页展示容量并支持文件浏览：进入文件夹、新建文件夹、重命名/移动、删除；搜索与浏览基于 HostDatastoreBrowser，写入使用 FileManager 并需确认。首次安装无主机配置时可直接在页面添加第一台主机。",
   "author": "OpsDeck",
   "icon": "server",
   "type": "local",
@@ -15,7 +15,7 @@
     {
       "id": "host_list",
       "name": "已配置主机列表",
-      "description": "列出插件配置的多台 ESXi 主机标识、显示名称、地址、用户名与默认主机标记（不返回密码）",
+      "description": "列出插件配置的多台 ESXi 主机标识、显示名称、地址、用户名与默认主机标记（不返回密码）；未配置主机时返回空列表和用于加密密码的公钥",
       "entry": "bin/esxi_manager.py",
       "args": [
         "host_list"

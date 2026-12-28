@@ -88,7 +88,9 @@ python3 tools/configure.py --remove esxi-1
 
 ### 首次配置
 
-在 OpsDeck 所在服务器执行（交互输入密码，不回显）：
+全新安装且尚无 `data/plugin-config/esxi-manager.json` 时，打开插件会自动进入「主机管理」空状态页，直接点击「＋ 添加主机」填写连接信息即可；平台会自动生成 RSA 密钥和权限 `600` 的配置文件，无需先运行命令行工具。
+
+也可以在 OpsDeck 所在服务器执行（交互输入密码，不回显）：
 
 ```bash
 python3 examples/plugins/esxi-manager/tools/configure.py \
