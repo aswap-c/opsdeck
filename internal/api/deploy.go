@@ -751,9 +751,6 @@ func (h *handler) startDeployRun(c *gin.Context) {
 		fail(c, http.StatusBadRequest, "请选择目标主机或分组")
 		return
 	}
-	if !h.requireHostIDsAccess(c, ids, model.AccessExecute) {
-		return
-	}
 	run, err := h.deploy.Start(&tpl, ids, ctxUsername(c))
 	if err != nil {
 		fail(c, http.StatusBadRequest, err.Error())

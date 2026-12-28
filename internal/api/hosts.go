@@ -106,18 +106,6 @@ func (h *handler) listHosts(c *gin.Context) {
 	if g := strings.TrimSpace(c.Query("group")); g != "" {
 		q = q.Where("group_name = ?", g)
 	}
-	ids, full, err := h.allowedHostIDsFromScope(c, model.AccessView)
-	if err != nil {
-		fail(c, http.StatusInternalServerError, "校验主机权限失败")
-		return
-	}
-	if !full {
-		if len(ids) == 0 {
-			c.JSON(http.StatusOK, gin.H{"items": []model.Host{}, "total": 0})
-			return
-		}
-		q = q.Where("id IN ?", ids)
-	}
 
 	var hosts []model.Host
 	if err := q.Order("id DESC").Find(&hosts).Error; err != nil {
@@ -130,16 +118,7 @@ func (h *handler) listHosts(c *gin.Context) {
 }
 
 func (h *handler) getGroups(c *gin.Context) {
-	allowed, full, err := h.allowedHostScope(c, model.AccessView)
-	if err != nil {
-		fail(c, http.StatusInternalServerError, "校验主机权限失败")
-		return
-	}
-	if full {
-		c.JSON(http.StatusOK, gin.H{"items": listGroups(h.db)})
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"items": listGroupsScoped(h.db, allowed)})
+	c.JSON(http.StatusOK, gin.H{"items": listGroups(h.db)})
 }
 
 func (h *handler) getHost(c *gin.Context) {
@@ -151,9 +130,6 @@ func (h *handler) getHost(c *gin.Context) {
 	var host model.Host
 	if err := h.db.First(&host, id).Error; err != nil {
 		fail(c, http.StatusNotFound, "主机不存在")
-		return
-	}
-	if !h.requireHostAccess(c, &host, model.AccessView) {
 		return
 	}
 	one := []model.Host{host}
@@ -225,21 +201,6 @@ func (h *handler) createHost(c *gin.Context) {
 		fail(c, http.StatusInternalServerError, "创建主机失败")
 		return
 	}
-	if ctxRole(c) != model.RoleAdmin {
-		grant := model.AccessGrant{
-			Name:        "创建者自动授权",
-			UserID:      ctxUserID(c),
-			TargetType:  "host",
-			TargetID:    host.ID,
-			Permissions: allHostAccess,
-			Enabled:     true,
-			Remark:      "创建主机时自动授予创建者",
-			CreatedBy:   ctxUsername(c),
-		}
-		if err := h.db.Create(&grant).Error; err == nil {
-			writeAudit(c, h.db, "新增主机授权", grant.Name, "用户："+ctxUsername(c)+"；资源："+host.Name+"；权限：查看、连接、执行")
-		}
-	}
 	ensureGroup(h.db, host.GroupName)
 	one := []model.Host{host}
 	service.FillHostAccounts(h.db, one)
@@ -262,9 +223,6 @@ func (h *handler) updateHost(c *gin.Context) {
 	var host model.Host
 	if err := h.db.First(&host, id).Error; err != nil {
 		fail(c, http.StatusNotFound, "主机不存在")
-		return
-	}
-	if !h.requireHostAccess(c, &host, model.AccessExecute) {
 		return
 	}
 	var req hostReq
@@ -361,9 +319,6 @@ func (h *handler) deleteHost(c *gin.Context) {
 		fail(c, http.StatusNotFound, "主机不存在")
 		return
 	}
-	if !h.requireHostAccess(c, &host, model.AccessExecute) {
-		return
-	}
 	var routeRefs int64
 	h.db.Model(&model.JumpRoute{}).Where("jump_host_id = ?", host.ID).Count(&routeRefs)
 	if routeRefs > 0 {
@@ -375,7 +330,6 @@ func (h *handler) deleteHost(c *gin.Context) {
 		fail(c, http.StatusInternalServerError, "删除主机失败")
 		return
 	}
-	_ = h.db.Where("target_type = ? AND target_id = ?", "host", host.ID).Delete(&model.AccessGrant{}).Error
 	writeAudit(c, h.db, "删除主机", host.Name+" ("+host.IP+")", "分组："+host.GroupName)
 	c.JSON(http.StatusOK, gin.H{"message": "主机已删除"})
 }
@@ -389,9 +343,6 @@ func (h *handler) testHost(c *gin.Context) {
 	var host model.Host
 	if err := h.db.First(&host, id).Error; err != nil {
 		fail(c, http.StatusNotFound, "主机不存在")
-		return
-	}
-	if !h.requireHostAccess(c, &host, model.AccessConnect) {
 		return
 	}
 
@@ -646,9 +597,6 @@ func (h *handler) rdpCredentials(c *gin.Context) {
 	var host model.Host
 	if err := h.db.First(&host, id).Error; err != nil {
 		fail(c, http.StatusNotFound, "主机不存在")
-		return
-	}
-	if !h.requireHostAccess(c, &host, model.AccessConnect) {
 		return
 	}
 	if host.Protocol != model.ProtocolRDP {

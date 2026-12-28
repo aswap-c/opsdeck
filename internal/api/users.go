@@ -158,16 +158,6 @@ func (h *handler) updateUser(c *gin.Context) {
 		fail(c, http.StatusInternalServerError, "更新用户失败")
 		return
 	}
-	if newRole, ok := updates["role"].(string); ok {
-		switch newRole {
-		case model.RoleAdmin:
-			// 管理员自动拥有全部主机权限，保留旧规则反而会在将来降级时意外恢复。
-			_ = h.db.Where("user_id = ?", user.ID).Delete(&model.AccessGrant{}).Error
-		case model.RoleViewer:
-			// 降为只读后只保留查看权限，不能留下 connect / execute。
-			_ = h.db.Model(&model.AccessGrant{}).Where("user_id = ?", user.ID).Update("permissions", model.AccessView).Error
-		}
-	}
 	if err := h.db.First(&user, id).Error; err != nil {
 		fail(c, http.StatusInternalServerError, "读取用户失败")
 		return
@@ -203,7 +193,6 @@ func (h *handler) deleteUser(c *gin.Context) {
 		fail(c, http.StatusInternalServerError, "删除用户失败")
 		return
 	}
-	_ = h.db.Where("user_id = ?", user.ID).Delete(&model.AccessGrant{}).Error
 	writeAudit(c, h.db, "删除用户", user.Username, "角色："+user.Role)
 	c.JSON(http.StatusOK, gin.H{"message": "用户已删除"})
 }

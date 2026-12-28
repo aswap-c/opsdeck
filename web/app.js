@@ -424,7 +424,6 @@
       { key: 'records', label: '操作记录', icon: 'history' },
       { key: 'audits', label: '审计日志', icon: 'list' },
       { key: 'users', label: '用户管理', icon: 'users', adminOnly: true },
-      { key: 'permissions', label: '权限管理', icon: 'lock', adminOnly: true },
       { key: 'settings', label: '系统设置', icon: 'settings', adminOnly: true }
     ] }
   ];
@@ -4869,7 +4868,6 @@
   /* ============================== 页面：用户管理 ============================== */
 
   let userCache = [];
-  let permissionCache = { grants: [], users: [], hosts: [], groups: [] };
 
   async function renderUsers(root) {
     const res = await api('/users');
@@ -4979,247 +4977,6 @@
         refreshContent();
       }
     });
-  }
-
-  function permissionTimeInput(iso) {
-    if (!iso) return '';
-    const d = new Date(iso);
-    if (isNaN(d.getTime())) return '';
-    return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-  }
-
-  function permissionTags(names) {
-    const labels = { view: '查看', connect: '连接', execute: '执行' };
-    const classes = { view: 'tag-plain', connect: 'tag-indigo', execute: 'tag-red' };
-    const list = Array.isArray(names) ? names : [];
-    if (!list.length) return '<span class="muted">—</span>';
-    return list.map(function (name) {
-      return '<span class="tag ' + (classes[name] || 'tag-plain') + '">' + esc(labels[name] || name) + '</span>';
-    }).join(' ');
-  }
-
-  function permissionResourceOptions(type, selectedId) {
-    const list = type === 'group' ? permissionCache.groups : permissionCache.hosts;
-    if (!list.length) return '<option value="">暂无可选资源</option>';
-    return list.map(function (item) {
-      const label = type === 'group' ? item.name : (item.name + ' · ' + item.ip);
-      return '<option value="' + item.id + '"' + (Number(selectedId) === item.id ? ' selected' : '') + '>' + esc(label) + '</option>';
-    }).join('');
-  }
-
-  function permissionUserOptions(selectedId) {
-    const users = permissionCache.users.filter(function (user) { return user.role !== 'admin'; });
-    if (!users.length) return '<option value="">暂无普通用户，请先到用户管理创建</option>';
-    return users.map(function (user) {
-      const label = user.username + (ROLE_LABELS[user.role] ? ' · ' + ROLE_LABELS[user.role] : '');
-      return '<option value="' + user.id + '" data-role="' + esc(user.role) + '"' + (Number(selectedId) === user.id ? ' selected' : '') + '>' + esc(label) + '</option>';
-    }).join('');
-  }
-
-  function openPermissionGrantModal(grant) {
-    const isEdit = !!grant;
-    const selectedPermissions = grant && Array.isArray(grant.permissions) ? grant.permissions : ['view'];
-    const targetType = grant ? grant.target_type : 'host';
-    const permissionBox = function (name, label, hint) {
-      return '<label class="check-line"><input type="checkbox" name="permissions" value="' + name + '"' + (selectedPermissions.indexOf(name) >= 0 ? ' checked' : '') + '> ' +
-        label + '<span class="muted"> · ' + hint + '</span></label>';
-    };
-    const body =
-      '<form id="permission-grant-form" class="form-grid" autocomplete="off">' +
-        '<div class="field"><label class="required">用户</label><select class="input" id="grant-user" name="user_id" required>' + permissionUserOptions(grant ? grant.user_id : 0) + '</select></div>' +
-        '<div class="field"><label class="required">资源类型</label><select class="input" id="grant-target-type" name="target_type">' +
-          '<option value="host"' + (targetType === 'host' ? ' selected' : '') + '>主机</option>' +
-          '<option value="group"' + (targetType === 'group' ? ' selected' : '') + '>主机分组（含子分组）</option>' +
-        '</select></div>' +
-        '<div class="field full"><label class="required">目标资源</label><select class="input" id="grant-target" name="target_id" required>' + permissionResourceOptions(targetType, grant ? grant.target_id : 0) + '</select></div>' +
-        '<div class="field full"><label class="required">权限</label><div style="display:flex;gap:18px;flex-wrap:wrap">' +
-          permissionBox('view', '查看', '主机列表和详情') +
-          permissionBox('connect', '连接', 'SSH / RDP / 文件') +
-          permissionBox('execute', '执行', '批量执行 / 部署 / 修改主机 / 插件动作') +
-        '</div><div class="hint">连接和执行会自动包含查看权限。权限按“允许并集”生效。</div></div>' +
-        '<div class="field"><label>到期时间</label><input class="input" id="grant-expires" type="datetime-local" name="expires_at" value="' + esc(permissionTimeInput(grant ? grant.expires_at : '')) + '"><div class="hint">留空表示永久有效</div></div>' +
-        '<div class="field"><label>状态</label><label class="check-line" style="min-height:36px"><input type="checkbox" id="grant-enabled" name="enabled"' + (!grant || grant.enabled ? ' checked' : '') + '> 启用此授权</label></div>' +
-        '<div class="field full"><label>备注</label><textarea class="input" name="remark" rows="2" placeholder="例如：值班临时权限，到期后自动失效">' + esc(grant ? grant.remark : '') + '</textarea></div>' +
-      '</form>';
-
-    const modal = openModal({
-      title: isEdit ? '编辑主机授权' : '新增主机授权',
-      body: body,
-      okText: isEdit ? '保存修改' : '创建授权',
-      onOk: async function () {
-        const form = $('#permission-grant-form');
-        if (!form) return false;
-        const fd = new FormData(form);
-        const permissions = ['view', 'connect', 'execute'].filter(function (name) {
-          return fd.getAll('permissions').indexOf(name) >= 0;
-        });
-        if (!permissions.length) { toast('至少选择一项权限', 'error'); return false; }
-        const userId = Number(fd.get('user_id') || 0);
-        const targetId = Number(fd.get('target_id') || 0);
-        if (!userId || !targetId) { toast('请选择用户和目标资源', 'error'); return false; }
-        const expiresRaw = String(fd.get('expires_at') || '').trim();
-        let expiresAt = '';
-        if (expiresRaw) {
-          const d = new Date(expiresRaw);
-          if (isNaN(d.getTime())) { toast('到期时间格式无效', 'error'); return false; }
-          expiresAt = d.toISOString();
-        }
-        const payload = {
-          name: grant ? grant.name : '',
-          user_id: userId,
-          target_type: String(fd.get('target_type') || 'host'),
-          target_id: targetId,
-          permissions: permissions,
-          enabled: fd.get('enabled') === 'on',
-          expires_at: expiresAt,
-          remark: String(fd.get('remark') || '').trim()
-        };
-        if (isEdit) {
-          await api('/access-grants/' + grant.id, { method: 'PUT', body: payload });
-          toast('授权已更新');
-        } else {
-          await api('/access-grants', { method: 'POST', body: payload });
-          toast('授权已创建');
-        }
-        await refreshContent();
-      }
-    });
-
-    const form = modal.el.querySelector('#permission-grant-form');
-    const typeSelect = modal.el.querySelector('#grant-target-type');
-    const targetSelect = modal.el.querySelector('#grant-target');
-    const userSelect = modal.el.querySelector('#grant-user');
-    const syncViewer = function () {
-      const option = userSelect.options[userSelect.selectedIndex];
-      const viewer = option && option.dataset.role === 'viewer';
-      form.querySelectorAll('input[name="permissions"][value="connect"], input[name="permissions"][value="execute"]').forEach(function (box) {
-        box.disabled = !!viewer;
-        if (viewer) box.checked = false;
-      });
-    };
-    if (typeSelect && targetSelect) {
-      typeSelect.addEventListener('change', function () {
-        targetSelect.innerHTML = permissionResourceOptions(typeSelect.value, 0);
-      });
-    }
-    if (userSelect) {
-      userSelect.addEventListener('change', syncViewer);
-      syncViewer();
-    }
-  }
-
-  async function renderPermissions(root) {
-    const results = await Promise.all([api('/access-grants'), api('/users'), api('/hosts'), api('/groups')]);
-    const grants = results[0].items || [];
-    const users = results[1].items || [];
-    const hosts = results[2].items || [];
-    const groups = results[3].items || [];
-    permissionCache = { grants: grants, users: users, hosts: hosts, groups: groups };
-    const grantUsers = users.filter(function (user) { return user.role !== 'admin'; });
-    const userByID = {};
-    users.forEach(function (user) { userByID[user.id] = user; });
-
-    const rows = grants.map(function (grant) {
-      const u = userByID[grant.user_id];
-      const targetTag = grant.target_type === 'group' ? '主机组' : '主机';
-      const status = !grant.enabled
-        ? '<span class="tag tag-plain">已停用</span>'
-        : (grant.expired ? '<span class="tag tag-red">已过期</span>' : '<span class="tag tag-green">生效中</span>');
-      return '<tr>' +
-        '<td><div class="cell-strong">' + esc(grant.username || (u && u.username) || '未知用户') + '</div><div class="cell-sub">' + esc(u ? (u.display_name || u.username) : '用户已删除') + '</div></td>' +
-        '<td><span class="tag tag-plain">' + targetTag + '</span> <span class="cell-strong">' + esc(grant.target_name || '已删除的资源') + '</span></td>' +
-        '<td>' + permissionTags(grant.permissions) + '</td>' +
-        '<td class="muted nowrap">' + (grant.expires_at ? esc(fmtTime(grant.expires_at)) : '永不过期') + '</td>' +
-        '<td>' + status + '</td>' +
-        '<td class="muted">' + esc(grant.remark || '—') + '</td>' +
-        '<td class="right nowrap"><div class="row-actions">' +
-          '<button class="icon-btn" data-edit-grant="' + grant.id + '" title="编辑">' + I.edit + '</button>' +
-          '<button class="icon-btn danger" data-del-grant="' + grant.id + '" title="删除">' + I.trash + '</button>' +
-        '</div></td>' +
-      '</tr>';
-    }).join('');
-    const emptyRow = '<tr><td colspan="7"><div class="muted" style="padding:22px;text-align:center">暂无主机授权规则</div></td></tr>';
-    const effectiveOptions = '<option value="">请选择用户…</option>' + (grantUsers.length
-      ? grantUsers.map(function (user) { return '<option value="' + user.id + '">' + esc(user.username + ' · ' + (ROLE_LABELS[user.role] || user.role)) + '</option>'; }).join('')
-      : '<option value="" disabled>暂无普通用户，请先到用户管理创建</option>');
-
-    root.innerHTML =
-      '<div class="notice" style="margin-bottom:12px">管理员自动拥有全部主机权限；操作员 / 只读成员默认无权访问主机，必须在这里显式授权。主机分组授权包含其子分组。连接和执行自动包含查看。</div>' +
-      '<div class="toolbar">' +
-        '<span class="muted">共 ' + grants.length + ' 条授权规则</span>' +
-        '<div class="spacer"></div>' +
-        '<button class="btn primary" id="btn-add-grant"' + (grantUsers.length ? '' : ' disabled') + '>' + I.plus + '新建授权</button>' +
-      '</div>' +
-      '<div class="card"><div class="table-wrap"><table>' +
-        '<thead><tr><th>用户</th><th>资源</th><th>权限</th><th>有效期</th><th>状态</th><th>备注</th><th class="right">操作</th></tr></thead>' +
-        '<tbody>' + (rows || emptyRow) + '</tbody>' +
-      '</table></div></div>' +
-      '<div class="card" style="margin-top:16px">' +
-        '<div class="card-head"><h3>有效权限查询</h3></div>' +
-        '<div class="card-body">' +
-          '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
-            '<select class="input" id="permission-effective-user" style="max-width:300px">' + effectiveOptions + '</select>' +
-            '<button class="btn ghost" id="permission-effective-btn">查询有效权限</button>' +
-            '<span class="muted">按当前规则实时计算</span>' +
-          '</div>' +
-          '<div id="permission-effective-result" style="margin-top:12px"></div>' +
-        '</div>' +
-      '</div>';
-
-    const addBtn = $('#btn-add-grant');
-    if (addBtn) addBtn.addEventListener('click', function () { openPermissionGrantModal(null); });
-    const tableCard = root.querySelector('.card');
-    if (tableCard) {
-      tableCard.addEventListener('click', async function (e) {
-        const edit = e.target.closest('[data-edit-grant]');
-        if (edit) {
-          const grant = permissionCache.grants.find(function (item) { return item.id === Number(edit.dataset.editGrant); });
-          if (grant) openPermissionGrantModal(grant);
-          return;
-        }
-        const del = e.target.closest('[data-del-grant]');
-        if (del) {
-          const grant = permissionCache.grants.find(function (item) { return item.id === Number(del.dataset.delGrant); });
-          if (!grant) return;
-          const ok = await confirmDialog({ title: '删除主机授权', message: '确定删除「' + grant.username + ' → ' + grant.target_name + '」这条授权吗？' });
-          if (!ok) return;
-          try {
-            await api('/access-grants/' + grant.id, { method: 'DELETE' });
-            toast('授权已删除');
-            await refreshContent();
-          } catch (err) { toast(err.message, 'error'); }
-        }
-      });
-    }
-    const queryBtn = $('#permission-effective-btn');
-    if (queryBtn) {
-      queryBtn.addEventListener('click', async function () {
-        const select = $('#permission-effective-user');
-        const userId = Number(select && select.value);
-        const result = $('#permission-effective-result');
-        if (!userId) { toast('请选择用户', 'error'); return; }
-        result.innerHTML = '<div class="loading"><span class="spinner"></span>计算中…</div>';
-        try {
-          const data = await api('/access-grants/effective?user_id=' + userId);
-          if (data.unrestricted) {
-            result.innerHTML = '<div class="notice">管理员不受主机授权限制，可访问全部 ' + (data.hosts || []).length + ' 台主机。</div>';
-            return;
-          }
-          const list = data.hosts || [];
-          if (!list.length) {
-            result.innerHTML = '<div class="notice">该用户当前没有任何有效的主机授权。</div>';
-            return;
-          }
-          result.innerHTML = '<div class="table-wrap"><table><thead><tr><th>主机</th><th>分组</th><th>有效权限</th></tr></thead><tbody>' +
-            list.map(function (item) {
-              return '<tr><td class="cell-strong">' + esc(item.host_name) + '</td><td class="muted">' + esc(item.group_name || '—') + '</td><td>' + permissionTags(item.permissions) + '</td></tr>';
-            }).join('') +
-          '</tbody></table></div>';
-        } catch (err) {
-          result.innerHTML = '<div class="notice">查询失败：' + esc(err.message || '未知错误') + '</div>';
-        }
-      });
-    }
   }
 
   /* ============================== 页面：RDP 远程桌面 ============================== */
@@ -7494,7 +7251,6 @@
     records: { title: '操作记录', sub: '记录 Web 终端命令与返回内容、RDP 远程桌面会话与画面录像', nav: 'records', render: renderRecords },
     audits: { title: '审计日志', sub: '记录登录与关键操作，便于追溯', nav: 'audits', render: renderAudits },
     users: { title: '用户管理', sub: '管理平台账号与角色权限', nav: 'users', render: renderUsers, adminOnly: true },
-    permissions: { title: '权限管理', sub: '按用户和主机范围分配查看、连接、执行权限', nav: 'permissions', render: renderPermissions, adminOnly: true },
     settings: { title: '系统设置', sub: '配置平台运行参数', nav: 'settings', render: renderSettings, adminOnly: true }
   };
 

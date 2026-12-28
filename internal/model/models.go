@@ -73,33 +73,6 @@ type User struct {
 	UpdatedAt   time.Time `json:"updated_at"`
 }
 
-// 资源授权的三种权限位。查看是连接和执行的基础；管理员始终拥有全部权限。
-const (
-	AccessView = 1 << iota
-	AccessConnect
-	AccessExecute
-)
-
-// AccessGrant 把一个用户绑定到一台主机或一个主机分组（含其子分组）。
-// Permissions 使用 AccessView / AccessConnect / AccessExecute 位掩码。
-// 管理员不依赖授权规则；普通用户没有任何有效规则时默认无权访问主机。
-type AccessGrant struct {
-	ID          uint       `gorm:"primaryKey" json:"id"`
-	Name        string     `gorm:"size:128" json:"name"`
-	UserID      uint       `gorm:"index;not null" json:"user_id"`
-	TargetType  string     `gorm:"size:16;index;not null" json:"target_type"`
-	TargetID    uint       `gorm:"index;not null" json:"target_id"`
-	Permissions int        `gorm:"not null" json:"permissions"`
-	Enabled     bool       `gorm:"default:true" json:"enabled"`
-	ExpiresAt   *time.Time `json:"expires_at"`
-	Remark      string     `gorm:"size:255" json:"remark"`
-	CreatedBy   string     `gorm:"size:64" json:"created_by"`
-	CreatedAt   time.Time  `json:"created_at"`
-	UpdatedAt   time.Time  `json:"updated_at"`
-	Username    string     `gorm:"-" json:"username"`
-	TargetName  string     `gorm:"-" json:"target_name"`
-}
-
 // AssetAccount 可复用的资产登录账号（登录用户 + 密码/私钥），可被多台主机引用。
 // 凭据使用 AES-GCM 加密后落库；主机绑定账号后连接时以账号中的凭据为准。
 type AssetAccount struct {

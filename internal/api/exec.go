@@ -27,19 +27,6 @@ func (h *handler) runExec(c *gin.Context) {
 		fail(c, http.StatusBadRequest, "请求参数格式错误")
 		return
 	}
-	allowed, full, err := h.allowedHostScope(c, model.AccessExecute)
-	if err != nil {
-		fail(c, http.StatusInternalServerError, "校验主机权限失败")
-		return
-	}
-	if !full {
-		for _, hostID := range req.HostIDs {
-			if !allowed[hostID] {
-				fail(c, http.StatusForbidden, "没有所选主机的执行权限")
-				return
-			}
-		}
-	}
 	ex, err := h.exec.Start(req.HostIDs, req.Command, ctxUsername(c), "manual", nil)
 	if err != nil {
 		fail(c, http.StatusBadRequest, err.Error())

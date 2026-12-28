@@ -121,16 +121,6 @@ func NewRouter(cfg *config.Config, db *gorm.DB, execSvc *service.ExecService, de
 			admin.DELETE("/:id", h.deleteUser)
 		}
 
-		grants := api.Group("/access-grants")
-		grants.Use(middleware.RequireRole(model.RoleAdmin))
-		{
-			grants.GET("", h.listAccessGrants)
-			grants.GET("/effective", h.effectiveAccess)
-			grants.POST("", h.createAccessGrant)
-			grants.PUT("/:id", h.updateAccessGrant)
-			grants.DELETE("/:id", h.deleteAccessGrant)
-		}
-
 		settings := api.Group("")
 		settings.Use(middleware.RequireRole(model.RoleAdmin))
 		{
