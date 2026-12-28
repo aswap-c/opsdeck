@@ -123,7 +123,6 @@
 
   const HOST_STATUS = { online: '在线', offline: '离线', unknown: '未知' };
   const EXEC_STATUS = { running: '运行中', success: '成功', partial: '部分成功', failed: '失败' };
-  const ROLE_LABELS = { admin: '管理员', operator: '操作员', viewer: '只读成员' };
 
   function canWrite() {
     return !!state.user && (state.user.role === 'admin' || state.user.role === 'operator');
@@ -550,7 +549,7 @@
           '<nav class="nav">' + navHtml + '</nav>' +
           '<div class="sidebar-foot">' +
             '<div class="avatar">' + esc(initial) + '</div>' +
-            '<div class="who"><div class="who-name">' + esc(displayName) + '</div><div class="who-role">' + esc(ROLE_LABELS[u.role] || u.role) + '</div></div>' +
+            '<div class="who"><div class="who-name">' + esc(displayName) + '</div></div>' +
             '<button class="icon-btn sidebar-icon" id="btn-logout" title="退出登录">' + I.logout + '</button>' +
           '</div>' +
         '</aside>' +
@@ -630,7 +629,7 @@
       return;
     }
     if (page.writeOnly && !canWrite()) {
-      toast('只读角色无法使用该功能', 'error');
+      toast('当前账号无权使用该功能', 'error');
       location.hash = '#/dashboard';
       return;
     }
@@ -765,7 +764,7 @@
       '<div class="toolbar">' +
         '<span class="muted">共 ' + routes.length + ' 条路由，启用 ' + routes.filter(function (r) { return r.enabled; }).length + ' 条</span>' +
         '<div class="spacer"></div>' +
-        (writable ? '<button class="btn primary" id="btn-add-jump-route">' + I.plus + '新增路由</button>' : '<span class="readonly-hint">只读角色，仅可查看</span>') +
+        (writable ? '<button class="btn primary" id="btn-add-jump-route">' + I.plus + '新增路由</button>' : '<span class="readonly-hint">当前账号仅可查看</span>') +
       '</div>' +
       '<div class="card">' + tableHtml +
         '<div class="card-foot-note">匹配优先级：主机路由 &gt; 分组路由（子分组优先，并继承父分组路由）&gt; 网段路由（最长前缀优先）。跳板机本身也按路由匹配，因此可形成多级跳板（最多 5 级）。</div>' +
@@ -1151,7 +1150,7 @@
                 '<button type="button" class="dropdown-item" data-add="group">' + I.folder + '<div><strong>新增分组</strong><span>创建顶级或子分组，稍后再添加主机</span></div></button>' +
               '</div>' +
             '</div>'
-          : '<span class="readonly-hint">只读角色，仅可查看</span>') +
+          : '<span class="readonly-hint">当前账号仅可查看</span>') +
       '</div>' +
       listHtml +
       '<div class="list-foot">共 ' + hosts.length + ' 台主机 · ' + groups.length + ' 个分组</div>';
@@ -1653,7 +1652,7 @@
           '<div class="search-box">' + I.search + '<input class="input" id="account-search" placeholder="搜索账号名称、登录用户、备注" value="' + esc(accountFilter.search) + '"></div>' +
         '</form>' +
         '<div class="spacer"></div>' +
-        (writable ? '<button class="btn primary" id="btn-add-account">' + I.plus + '新增账号</button>' : '<span class="readonly-hint">只读角色，仅可查看</span>') +
+        (writable ? '<button class="btn primary" id="btn-add-account">' + I.plus + '新增账号</button>' : '<span class="readonly-hint">当前账号仅可查看</span>') +
       '</div>' +
       '<div class="card">' +
         (accounts.length
@@ -1820,7 +1819,7 @@
             '<div class="exec-actions">' +
               '<span class="hint-inline">以主机的登录用户身份并发执行，单条命令超时 60 秒</span>' +
               '<div class="spacer"></div>' +
-              (writable ? '<button class="btn primary" id="exec-run">' + I.play + '开始执行</button>' : '<span class="readonly-hint">只读角色无法执行命令</span>') +
+              (writable ? '<button class="btn primary" id="exec-run">' + I.play + '开始执行</button>' : '<span class="readonly-hint">当前账号无法执行命令</span>') +
             '</div>' +
           '</div>' +
         '</section>' +
@@ -2983,7 +2982,7 @@
         '<div class="spacer"></div>' +
         (writable
           ? '<button class="btn primary" id="btn-add-cron">' + I.plus + '新建定时任务</button>'
-          : '<span class="readonly-hint">只读角色，仅可查看</span>') +
+          : '<span class="readonly-hint">当前账号仅可查看</span>') +
       '</div>' +
       '<div class="card">' + tableHtml + '</div>';
 
@@ -4179,7 +4178,7 @@
         '<div class="spacer"></div>' +
         (writable
           ? '<button class="btn primary" id="btn-add-deploy-tpl">' + I.plus + '新建部署模板</button>'
-          : '<span class="readonly-hint">只读角色，仅可查看</span>') +
+          : '<span class="readonly-hint">当前账号仅可查看</span>') +
       '</div>' +
       '<section class="card" id="deploy-templates-card">' +
         '<div class="card-head"><h3>部署模板</h3><span class="muted">按步骤顺序执行，选择主机或分组即可一键部署</span></div>' +
@@ -4910,7 +4909,6 @@
       }).join(' ') || '<span class="muted">—</span>';
       return '<tr>' +
         '<td><div class="user-cell"><div class="avatar sm">' + esc(initial) + '</div><div><div class="cell-strong">' + esc(u.username) + '</div><div class="cell-sub">' + esc(name) + '</div></div></div></td>' +
-        '<td><span class="tag ' + (u.role === 'admin' ? 'tag-indigo' : u.role === 'operator' ? 'tag-green' : 'tag-plain') + '">' + esc(ROLE_LABELS[u.role] || u.role) + '</span></td>' +
         '<td>' + groupTags + '</td>' +
         '<td class="muted nowrap">' + esc(fmtTime(u.created_at)) + '</td>' +
         '<td class="right nowrap"><div class="row-actions">' +
@@ -4943,7 +4941,7 @@
           '<button class="btn primary" id="btn-add-user">' + I.plus + '新增用户</button>' +
         '</div>' +
         '<div class="card" id="mgmt-users-card">' +
-          '<div class="table-wrap"><table><thead><tr><th>用户</th><th>角色</th><th>用户组</th><th>创建时间</th><th class="right">操作</th></tr></thead><tbody>' + (userRows || '<tr><td colspan="5"><div class="muted" style="padding:20px;text-align:center">暂无用户</div></td></tr>') + '</tbody></table></div>' +
+          '<div class="table-wrap"><table><thead><tr><th>用户</th><th>用户组</th><th>创建时间</th><th class="right">操作</th></tr></thead><tbody>' + (userRows || '<tr><td colspan="4"><div class="muted" style="padding:20px;text-align:center">暂无用户</div></td></tr>') + '</tbody></table></div>' +
         '</div>' +
       '</div>' +
       '<div id="mgmt-groups-panel"' + (tab === 'groups' ? '' : ' hidden') + '>' +
@@ -5016,16 +5014,10 @@
 
   function openUserModal(user) {
     const isEdit = !!user;
-    const role = user ? user.role : 'operator';
     const body =
       '<form id="user-form" class="form-grid" autocomplete="off">' +
         '<div class="field"><label class="required">用户名</label><input class="input" name="username" value="' + esc(user ? user.username : '') + '"' + (isEdit ? ' disabled' : '') + ' placeholder="3-32 位字母、数字或 _ . -"></div>' +
         '<div class="field"><label>' + (isEdit ? '显示名称' : '显示名称') + '</label><input class="input" name="display_name" value="' + esc(user ? user.display_name : '') + '" placeholder="可选，默认与用户名相同"></div>' +
-        '<div class="field"><label class="required">角色</label><select class="input" name="role">' +
-          '<option value="admin"' + (role === 'admin' ? ' selected' : '') + '>管理员 · 全部权限</option>' +
-          '<option value="operator"' + (role === 'operator' ? ' selected' : '') + '>操作员 · 可管理主机并执行命令</option>' +
-          '<option value="viewer"' + (role === 'viewer' ? ' selected' : '') + '>只读成员 · 仅可查看</option>' +
-        '</select></div>' +
         '<div class="field"><label' + (isEdit ? '' : ' class="required"') + '>' + (isEdit ? '重置密码' : '登录密码') + '</label><input class="input" type="password" name="password" autocomplete="new-password" placeholder="' + (isEdit ? '留空则不修改密码' : '至少 6 位') + '"></div>' +
       '</form>';
 
@@ -5038,10 +5030,9 @@
         const fd = new FormData(form);
         const password = String(fd.get('password') || '');
         const displayName = String(fd.get('display_name') || '').trim();
-        const roleVal = String(fd.get('role') || 'operator');
         if (isEdit) {
           if (password && password.length < 6) { toast('密码长度至少为 6 位', 'error'); return false; }
-          const payload = { display_name: displayName || user.username, role: roleVal };
+          const payload = { display_name: displayName || user.username };
           if (password) payload.password = password;
           await api('/users/' + user.id, { method: 'PUT', body: payload });
           toast('用户已更新');
@@ -5049,7 +5040,7 @@
           const username = String(fd.get('username') || '').trim();
           if (!/^[a-zA-Z0-9_.-]{3,32}$/.test(username)) { toast('用户名为 3-32 位字母、数字或 _ . -', 'error'); return false; }
           if (password.length < 6) { toast('密码长度至少为 6 位', 'error'); return false; }
-          await api('/users', { method: 'POST', body: { username: username, password: password, display_name: displayName, role: roleVal } });
+          await api('/users', { method: 'POST', body: { username: username, password: password, display_name: displayName } });
           toast('用户已创建');
         }
         if (isEdit && user.id === state.user.id) {
@@ -5073,7 +5064,7 @@
     const memberBoxes = userCache.length
       ? userCache.map(function (user) {
           return '<label class="check-line"><input type="checkbox" name="member_ids" value="' + user.id + '"' + (selected[Number(user.id)] ? ' checked' : '') + '> ' +
-            esc(user.username) + '<span class="muted">' + (user.display_name && user.display_name !== user.username ? ' · ' + esc(user.display_name) : '') + ' · ' + esc(ROLE_LABELS[user.role] || user.role) + '</span></label>';
+            esc(user.username) + '<span class="muted">' + (user.display_name && user.display_name !== user.username ? ' · ' + esc(user.display_name) : '') + '</span></label>';
         }).join('')
       : '<span class="muted">暂无用户，请先新增用户</span>';
     const body =
@@ -7027,7 +7018,7 @@
 
   async function openPluginRunModal(plugin, action, onDone) {
     const isLocal = plugin.type === 'local';
-    if (!canWrite()) { toast('只读角色无法运行插件', 'error'); return; }
+    if (!canWrite()) { toast('当前账号无法运行插件', 'error'); return; }
     if (isLocal && !isAdmin()) { toast('仅管理员可运行本地插件', 'error'); return; }
     if (!isLocal) {
       try {
@@ -7180,7 +7171,7 @@
       '</article>';
     }).join('');
     let hint = '';
-    if (!canWrite()) hint = '当前角色为只读成员，无法运行插件动作';
+    if (!canWrite()) hint = '当前账号无法运行插件动作';
     else if (plugin.type === 'local' && !isAdmin()) hint = '本地插件仅管理员可运行';
     root.innerHTML =
       '<div class="plugin-generic-page">' +
@@ -7378,7 +7369,7 @@
     plugins: { title: '插件中心', sub: '安装、升级、启停与卸载插件；插件功能入口按插件名显示在左侧独立目录', nav: 'plugins', render: renderPlugins },
     records: { title: '操作记录', sub: '记录 Web 终端命令与返回内容、RDP 远程桌面会话与画面录像', nav: 'records', render: renderRecords },
     audits: { title: '审计日志', sub: '记录登录与关键操作，便于追溯', nav: 'audits', render: renderAudits },
-    users: { title: '用户管理', sub: '管理平台用户、用户组与角色', nav: 'users', render: renderUsers, adminOnly: true },
+    users: { title: '用户管理', sub: '管理平台用户与用户组', nav: 'users', render: renderUsers, adminOnly: true },
     'user-groups': { title: '用户组', sub: '管理用户组成员关系', nav: 'user-groups', render: renderUsers, adminOnly: true },
     settings: { title: '系统设置', sub: '配置平台运行参数', nav: 'settings', render: renderSettings, adminOnly: true }
   };
