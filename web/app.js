@@ -425,9 +425,7 @@
       { key: 'audits', label: '审计日志', icon: 'list' },
       { key: 'users-dir', label: '用户管理', icon: 'users', adminOnly: true, children: [
         { key: 'users', label: '用户' },
-        { key: 'user-groups', label: '用户组' }
-      ] },
-      { key: 'permissions-dir', label: '权限管理', icon: 'lock', adminOnly: true, children: [
+        { key: 'user-groups', label: '用户组' },
         { key: 'host-grants', label: '主机授权' }
       ] },
       { key: 'settings', label: '系统设置', icon: 'settings', adminOnly: true }
