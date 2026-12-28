@@ -5038,13 +5038,17 @@
     }
   }
 
+  const RDP_FILE_PASTE_GUARD_MS = 60000;
   const rdpFiles = {
     uploadFiles: new Map(),
     uploaded: [],
     remoteFiles: [],
     streams: new Map(),
     nextStreamId: 1,
-    modal: null
+    modal: null,
+    lastDescriptors: [],
+    pasteGuardActive: false,
+    pasteGuardTimer: null
   };
 
   let rdpRecord = null;
@@ -5468,7 +5472,30 @@
     }
   }
 
+  // 文件剪贴板刚写入远程后，Windows rdpclip 可能先发出 CB_FORMAT_LIST_REQUEST，
+  // 或本机文本剪贴板轮询检测到变化。此时若继续同步文本，会把刚发送的文件列表
+  // 覆盖成 text/plain，导致 Ctrl+V 粘贴失效。文件剪贴板生效期间及最后一次
+  // 文件内容请求后 60 秒内暂缓文本同步（远程复制新内容时立即恢复）。
+  function clearRdpFilePasteGuard() {
+    if (rdpFiles.pasteGuardTimer) {
+      clearTimeout(rdpFiles.pasteGuardTimer);
+      rdpFiles.pasteGuardTimer = null;
+    }
+    rdpFiles.pasteGuardActive = false;
+  }
+
+  function armRdpFilePasteGuard() {
+    clearRdpFilePasteGuard();
+    rdpFiles.pasteGuardActive = true;
+    rdpFiles.pasteGuardTimer = setTimeout(function () {
+      rdpFiles.pasteGuardTimer = null;
+      rdpFiles.pasteGuardActive = false;
+    }, RDP_FILE_PASTE_GUARD_MS);
+  }
+
   function resetRdpFiles() {
+    clearRdpFilePasteGuard();
+    rdpFiles.lastDescriptors = [];
     closeRdpFilesModal();
     rdpFiles.uploadFiles.clear();
     rdpFiles.uploaded = [];
@@ -5626,6 +5653,7 @@
 
   function rdpOnRemoteFilesAvailable(files, clipDataId) {
     const list = Array.isArray(files) ? files : (files && typeof files.length === 'number' ? Array.from(files) : []);
+    if (rdpFiles.pasteGuardActive) clearRdpFilePasteGuard();
     rdpFiles.streams.clear();
     rdpFiles.remoteFiles = list.map(function (info, i) {
       info = info || {};
@@ -5663,6 +5691,7 @@
     };
     const file = rdpFiles.uploadFiles.get(Number(index));
     if (!file) { respond(true); return; }
+    if (rdpFiles.pasteGuardActive) armRdpFilePasteGuard();
     try {
       if (flags & 0x00000001) {
         const sizeBytes = new Uint8Array(8);
@@ -5774,11 +5803,13 @@
       rdpFiles.uploadFiles.set(index, file);
       return { name: file.name, size: file.size, lastModified: file.lastModified || Date.now() };
     });
+    rdpFiles.lastDescriptors = descriptors;
     rdpFiles.uploaded = files.map(function (file) {
       return { name: file.name, size: file.size, status: 'ok' };
     });
     try {
       session.invokeExtension(new rdpWasm.Extension('initiate_file_copy', descriptors));
+      armRdpFilePasteGuard();
       toast('已把 ' + files.length + ' 个文件放入远程剪贴板，请在 Windows 中按 Ctrl+V 粘贴', 'success');
     } catch (e) {
       rdpFiles.uploaded.forEach(function (f) { f.status = 'error'; });
@@ -6081,6 +6112,7 @@
   async function rdpClipboardSyncLocal(session, force) {
     const cs = rdpClipState;
     if (!session || rdpState.session !== session || cs.session !== session) return;
+    if (rdpFiles.pasteGuardActive) return;
     if (cs.reading || cs.writing) {
       if (force) cs.forcePending = true;
       return;
@@ -6145,6 +6177,7 @@
   function rdpClipboardRemoteChanged(data) {
     const cs = rdpClipState;
     if (!cs.session || rdpState.session !== cs.session) return;
+    if (rdpFiles.pasteGuardActive) clearRdpFilePasteGuard();
     const text = rdpClipboardExtractText(data);
     if (!text) return; // 仅文件或空剪贴板
     cs.remoteSeq++;
@@ -6263,6 +6296,15 @@
       builder.extension(new mod.Extension('lock_callback', function () { /* ignore */ }));
       builder.extension(new mod.Extension('unlock_callback', function () { /* ignore */ }));
       builder.extension(new mod.Extension('locks_expired_callback', function () { /* ignore */ }));
+      builder.extension(new mod.Extension('format_list_response_callback', function (ok) {
+        // 只有文件剪贴板刚写入时，失败响应才代表发送失败；普通文本格式列表被拒绝不应误报。
+        if (rdpFiles.pasteGuardActive && ok === false) {
+          clearRdpFilePasteGuard();
+          rdpFiles.uploaded.forEach(function (f) { f.status = 'error'; });
+          renderRdpFileModal();
+          toast('Windows 未接受文件剪贴板，请稍后重新选择文件', 'error');
+        }
+      }));
 
       builder.remoteClipboardChangedCallback(function (data) {
         rdpClipboardRemoteChanged(data);
@@ -6270,6 +6312,15 @@
       builder.forceClipboardUpdateCallback(async function () {
         const current = rdpState.session;
         if (!current) return;
+        // 远程请求刷新剪贴板格式列表时，若当前是刚发送的文件列表，必须重新
+        // 宣告文件而不是发送本机文本；否则 Windows 的 Ctrl+V 将看不到文件。
+        if (rdpFiles.pasteGuardActive && rdpFiles.lastDescriptors.length) {
+          try {
+            current.invokeExtension(new mod.Extension('initiate_file_copy', rdpFiles.lastDescriptors));
+            armRdpFilePasteGuard();
+          } catch (e) { /* ignore */ }
+          return;
+        }
         await rdpClipboardSyncLocal(current, true);
       });
       builder.setCursorStyleCallbackContext(canvas);
