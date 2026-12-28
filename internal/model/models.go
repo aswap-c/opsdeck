@@ -103,6 +103,7 @@ const (
 type HostGrant struct {
 	ID          uint       `gorm:"primaryKey" json:"id"`
 	UserGroupID uint       `gorm:"not null;index" json:"user_group_id"`
+	UserID      uint       `gorm:"index" json:"user_id"`
 	TargetType  string     `gorm:"size:16;not null" json:"target_type"`
 	TargetID    uint       `gorm:"not null" json:"target_id"`
 	Actions     int        `gorm:"not null" json:"actions"`
@@ -113,6 +114,7 @@ type HostGrant struct {
 	CreatedAt   time.Time  `json:"created_at"`
 	UpdatedAt   time.Time  `json:"updated_at"`
 	GroupName   string     `gorm:"-" json:"group_name"`
+	Username    string     `gorm:"-" json:"username"`
 	TargetName  string     `gorm:"-" json:"target_name"`
 	ActionNames []string   `gorm:"-" json:"action_names"`
 }

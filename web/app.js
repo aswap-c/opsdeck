@@ -4890,7 +4890,7 @@
   let userCache = [];
   let userGroupCache = [];
   let hostGrantCache = [];
-  let hostGrantDirectory = { userGroups: [], hosts: [], groups: [] };
+  let hostGrantDirectory = { userGroups: [], users: [], hosts: [], groups: [] };
 
   async function renderUsers(root) {
     const results = await Promise.all([api('/users'), api('/user-groups')]);
@@ -5139,6 +5139,38 @@
     }).join(' ');
   }
 
+  function hostGrantAssignableUsers() {
+    return (hostGrantDirectory.users || []).filter(function (user) { return user.role !== 'admin'; });
+  }
+
+  function hostGrantSubjectOptions(grant) {
+    const selected = grant
+      ? (grant.user_id > 0 ? 'user:' + grant.user_id : 'group:' + grant.user_group_id)
+      : '';
+    const groups = hostGrantDirectory.userGroups || [];
+    const users = hostGrantAssignableUsers();
+    let html = '';
+    if (groups.length) {
+      html += '<optgroup label="用户组">' + groups.map(function (group) {
+        const value = 'group:' + group.id;
+        return '<option value="' + value + '"' + (selected === value ? ' selected' : '') + '>' + esc(group.name) + '（' + group.member_count + ' 人）</option>';
+      }).join('') + '</optgroup>';
+    }
+    if (users.length) {
+      html += '<optgroup label="单个用户">' + users.map(function (user) {
+        const value = 'user:' + user.id;
+        return '<option value="' + value + '"' + (selected === value ? ' selected' : '') + '>' +
+          esc(user.display_name || user.username) + '（' + esc(user.username) + ' · ' + esc(ROLE_LABELS[user.role] || user.role) + '）</option>';
+      }).join('') + '</optgroup>';
+    }
+    return html || '<option value="">暂无可授权的用户组或用户</option>';
+  }
+
+  function hostGrantSubjectText(grant) {
+    if (grant.user_id > 0) return '用户 ' + (grant.username || ('#' + grant.user_id));
+    return '用户组 ' + (grant.group_name || ('#' + grant.user_group_id));
+  }
+
   function hostGrantTargetOptions(type, selectedId) {
     const list = type === 'group' ? hostGrantDirectory.groups : hostGrantDirectory.hosts;
     if (!list.length) return '<option value="">暂无可选' + (type === 'group' ? '主机分组' : '主机') + '</option>';
@@ -5154,13 +5186,9 @@
     const targetType = grant ? grant.target_type : 'group';
     const body =
       '<form id="host-grant-form" class="form-grid" autocomplete="off">' +
-        '<div class="field"><label class="required">用户组</label><select class="input" name="user_group_id" required>' +
-          (hostGrantDirectory.userGroups.length
-            ? hostGrantDirectory.userGroups.map(function (group) {
-                return '<option value="' + group.id + '"' + (grant && grant.user_group_id === group.id ? ' selected' : '') + '>' + esc(group.name) + '（' + group.member_count + ' 人）</option>';
-              }).join('')
-            : '<option value="">暂无用户组，请先在用户组页面创建</option>') +
-        '</select></div>' +
+        '<div class="field"><label class="required">授权对象</label><select class="input" name="grant_subject" required>' +
+          hostGrantSubjectOptions(grant) +
+        '</select><div class="hint">可授权给用户组或单个用户，一条规则只能选择一种对象；管理员无需单独授权。</div></div>' +
         '<div class="field"><label class="required">主机范围</label><select class="input" name="target_type" id="host-grant-target-type">' +
           '<option value="group"' + (targetType === 'group' ? ' selected' : '') + '>主机分组（含子分组）</option>' +
           '<option value="host"' + (targetType === 'host' ? ' selected' : '') + '>单台主机</option>' +
@@ -5187,9 +5215,11 @@
         const fd = new FormData(form);
         const actions = fd.getAll('host_actions').map(String).filter(Boolean);
         if (!actions.length) { toast('至少选择一项授权操作', 'error'); return false; }
-        const userId = Number(fd.get('user_group_id') || 0);
+        const subjectParts = String(fd.get('grant_subject') || '').split(':');
+        const subjectType = subjectParts[0];
+        const subjectID = Number(subjectParts[1] || 0);
         const targetId = Number(fd.get('target_id') || 0);
-        if (!userId || !targetId) { toast('请选择用户组和目标资源', 'error'); return false; }
+        if (!subjectID || (subjectType !== 'group' && subjectType !== 'user') || !targetId) { toast('请选择授权对象和目标资源', 'error'); return false; }
         const expiresRaw = String(fd.get('expires_at') || '').trim();
         let expiresAt = '';
         if (expiresRaw) {
@@ -5198,7 +5228,8 @@
           expiresAt = date.toISOString();
         }
         const payload = {
-          user_group_id: userId,
+          user_group_id: subjectType === 'group' ? subjectID : 0,
+          user_id: subjectType === 'user' ? subjectID : 0,
           target_type: String(fd.get('target_type') || 'group'),
           target_id: targetId,
           actions: actions,
@@ -5226,20 +5257,24 @@
   }
 
   async function renderHostGrants(root) {
-    const results = await Promise.all([api('/host-grants'), api('/user-groups'), api('/hosts'), api('/groups')]);
+    const results = await Promise.all([api('/host-grants'), api('/user-groups'), api('/hosts'), api('/groups'), api('/users')]);
     const grants = results[0].items || [];
     const userGroups = results[1].items || [];
     const hosts = results[2].items || [];
     const groups = results[3].items || [];
+    const users = results[4].items || [];
     hostGrantCache = grants;
-    hostGrantDirectory = { userGroups: userGroups, hosts: hosts, groups: groups };
+    hostGrantDirectory = { userGroups: userGroups, users: users, hosts: hosts, groups: groups };
     const rows = grants.map(function (grant) {
       const status = !grant.enabled
         ? '<span class="tag tag-plain">已停用</span>'
         : (grant.expires_at && new Date(grant.expires_at).getTime() <= Date.now() ? '<span class="tag tag-red">已过期</span>' : '<span class="tag tag-green">生效中</span>');
       const targetTag = grant.target_type === 'group' ? '主机组' : '主机';
+      const subjectTag = grant.user_id > 0
+        ? '<span class="tag tag-indigo">用户</span> <span class="cell-strong">' + esc(grant.username || '用户已删除') + '</span>'
+        : '<span class="tag tag-plain">用户组</span> <span class="cell-strong">' + esc(grant.group_name || '用户组已删除') + '</span>';
       return '<tr>' +
-        '<td class="cell-strong">' + esc(grant.group_name || '用户组已删除') + '</td>' +
+        '<td>' + subjectTag + '</td>' +
         '<td><span class="tag tag-plain">' + targetTag + '</span> ' + esc(grant.target_name || '已删除的资源') + '</td>' +
         '<td>' + hostGrantActionTags(grant.action_names) + '</td>' +
         '<td class="muted nowrap">' + (grant.expires_at ? esc(fmtTime(grant.expires_at)) : '永不过期') + '</td>' +
@@ -5252,16 +5287,16 @@
     }).join('');
     root.innerHTML =
       '<div class="notice" style="margin-bottom:12px">' +
-        '主机授权按用户组生效：用户组 → 主机/主机分组 → 操作。管理员不受限制；普通用户默认没有主机权限。' +
-        (userGroups.length ? '' : ' <strong>当前还没有用户组，请先在「用户管理 → 用户组」中创建。</strong>') +
+        '主机授权可授予用户组或单个用户：授权对象 → 主机/主机分组 → 操作。管理员不受限制；普通用户默认没有主机权限。' +
+        (userGroups.length || hostGrantAssignableUsers().length ? '' : ' <strong>当前还没有可授权的用户组或普通用户。</strong>') +
       '</div>' +
       '<div class="toolbar">' +
         '<span class="muted">共 ' + grants.length + ' 条主机授权规则</span>' +
         '<div class="spacer"></div>' +
-        '<button class="btn primary" id="btn-add-host-grant"' + (userGroups.length && (hosts.length || groups.length) ? '' : ' disabled') + '>' + I.plus + '新增授权</button>' +
+        '<button class="btn primary" id="btn-add-host-grant"' + ((userGroups.length || hostGrantAssignableUsers().length) && (hosts.length || groups.length) ? '' : ' disabled') + '>' + I.plus + '新增授权</button>' +
       '</div>' +
       '<div class="card" id="host-grants-card"><div class="table-wrap"><table>' +
-        '<thead><tr><th>用户组</th><th>资源范围</th><th>授权操作</th><th>有效期</th><th>状态</th><th class="right">操作</th></tr></thead>' +
+        '<thead><tr><th>授权对象</th><th>资源范围</th><th>授权操作</th><th>有效期</th><th>状态</th><th class="right">操作</th></tr></thead>' +
         '<tbody>' + (rows || '<tr><td colspan="6"><div class="muted" style="padding:24px;text-align:center">暂无主机授权规则</div></td></tr>') + '</tbody>' +
       '</table></div></div>';
 
@@ -5280,7 +5315,7 @@
         if (del) {
           const grant = hostGrantCache.find(function (item) { return item.id === Number(del.dataset.delHg); });
           if (!grant) return;
-          const ok = await confirmDialog({ title: '删除主机授权', message: '确定删除「' + grant.group_name + ' → ' + grant.target_name + '」这条主机授权吗？' });
+          const ok = await confirmDialog({ title: '删除主机授权', message: '确定删除「' + hostGrantSubjectText(grant) + ' → ' + grant.target_name + '」这条主机授权吗？' });
           if (!ok) return;
           try {
             await api('/host-grants/' + grant.id, { method: 'DELETE' });
