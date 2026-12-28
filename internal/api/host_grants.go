@@ -85,15 +85,15 @@ func (h *handler) hostGrantScope(c *gin.Context, action int) (map[uint]bool, map
 	groupIDs := h.userGroupIDs(ctxUserID(c))
 	hostSet := map[uint]bool{}
 	groupSet := map[uint]bool{}
+	if len(groupIDs) == 0 {
+		return hostSet, groupSet, false, nil
+	}
 	var grants []model.HostGrant
 	now := time.Now()
-	query := h.db.Where("enabled = ? AND (expires_at IS NULL OR expires_at > ?)", true, now)
-	if len(groupIDs) > 0 {
-		query = query.Where("(user_id = ? OR user_group_id IN ?)", ctxUserID(c), groupIDs)
-	} else {
-		query = query.Where("user_id = ?", ctxUserID(c))
-	}
-	if err := query.Find(&grants).Error; err != nil {
+	if err := h.db.Where(
+		"user_group_id IN ? AND enabled = ? AND (expires_at IS NULL OR expires_at > ?)",
+		groupIDs, true, now,
+	).Find(&grants).Error; err != nil {
 		return nil, nil, false, err
 	}
 	rootGroups := map[uint]bool{}
@@ -212,7 +212,6 @@ func (h *handler) requireHostIDsAction(c *gin.Context, ids []uint, action int) b
 
 type hostGrantReq struct {
 	UserGroupID uint     `json:"user_group_id"`
-	UserID      uint     `json:"user_id"`
 	TargetType  string   `json:"target_type"`
 	TargetID    uint     `json:"target_id"`
 	Actions     []string `json:"actions"`
@@ -222,16 +221,9 @@ type hostGrantReq struct {
 }
 
 func (h *handler) fillHostGrant(grant *model.HostGrant) {
-	if grant.UserID > 0 {
-		var user model.User
-		if err := h.db.Select("id", "username").First(&user, grant.UserID).Error; err == nil {
-			grant.Username = user.Username
-		}
-	} else {
-		var group model.UserGroup
-		if err := h.db.Select("id", "name").First(&group, grant.UserGroupID).Error; err == nil {
-			grant.GroupName = group.Name
-		}
+	var group model.UserGroup
+	if err := h.db.Select("id", "name").First(&group, grant.UserGroupID).Error; err == nil {
+		grant.GroupName = group.Name
 	}
 	switch grant.TargetType {
 	case "host":
@@ -249,19 +241,6 @@ func (h *handler) fillHostGrant(grant *model.HostGrant) {
 		grant.TargetName = "已删除的资源"
 	}
 	grant.ActionNames = hostActionNames(grant.Actions)
-}
-
-func grantSubjectName(grant model.HostGrant) string {
-	if grant.UserID > 0 || grant.Username != "" {
-		if grant.Username != "" {
-			return "用户：" + grant.Username
-		}
-		return "用户 #" + fmt.Sprintf("%d", grant.UserID)
-	}
-	if grant.GroupName != "" {
-		return "用户组：" + grant.GroupName
-	}
-	return "用户组 #" + fmt.Sprintf("%d", grant.UserGroupID)
 }
 
 func (h *handler) listHostGrants(c *gin.Context) {
@@ -283,30 +262,14 @@ func (h *handler) validateHostGrant(c *gin.Context) (hostGrantReq, int, *time.Ti
 		return req, 0, nil, false
 	}
 	req.TargetType = strings.ToLower(strings.TrimSpace(req.TargetType))
-	if req.UserGroupID == 0 && req.UserID == 0 {
-		fail(c, http.StatusBadRequest, "请选择用户组或用户")
+	if req.UserGroupID == 0 {
+		fail(c, http.StatusBadRequest, "请选择用户组")
 		return req, 0, nil, false
 	}
-	if req.UserGroupID > 0 && req.UserID > 0 {
-		fail(c, http.StatusBadRequest, "用户组和用户只能选择一个授权对象")
+	var group model.UserGroup
+	if err := h.db.First(&group, req.UserGroupID).Error; err != nil {
+		fail(c, http.StatusBadRequest, "用户组不存在")
 		return req, 0, nil, false
-	}
-	if req.UserGroupID > 0 {
-		var group model.UserGroup
-		if err := h.db.First(&group, req.UserGroupID).Error; err != nil {
-			fail(c, http.StatusBadRequest, "用户组不存在")
-			return req, 0, nil, false
-		}
-	} else {
-		var user model.User
-		if err := h.db.First(&user, req.UserID).Error; err != nil {
-			fail(c, http.StatusBadRequest, "用户不存在")
-			return req, 0, nil, false
-		}
-		if user.Role == model.RoleAdmin {
-			fail(c, http.StatusBadRequest, "管理员不受主机授权限制，无需单独授权")
-			return req, 0, nil, false
-		}
 	}
 	if req.TargetType != "host" && req.TargetType != "group" {
 		fail(c, http.StatusBadRequest, "主机范围仅支持 host 或 group")
@@ -357,7 +320,7 @@ func (h *handler) createHostGrant(c *gin.Context) {
 		enabled = *req.Enabled
 	}
 	grant := model.HostGrant{
-		UserGroupID: req.UserGroupID, UserID: req.UserID, TargetType: req.TargetType, TargetID: req.TargetID,
+		UserGroupID: req.UserGroupID, TargetType: req.TargetType, TargetID: req.TargetID,
 		Actions: bits, Enabled: enabled, ExpiresAt: expires, Remark: req.Remark, CreatedBy: ctxUsername(c),
 	}
 	if err := h.db.Create(&grant).Error; err != nil {
@@ -365,7 +328,7 @@ func (h *handler) createHostGrant(c *gin.Context) {
 		return
 	}
 	h.fillHostGrant(&grant)
-	writeAudit(c, h.db, "新增主机授权", grantSubjectName(grant), "资源："+grant.TargetName+"；操作："+hostActionText(bits))
+	writeAudit(c, h.db, "新增主机授权", grant.GroupName, "资源："+grant.TargetName+"；操作："+hostActionText(bits))
 	c.JSON(http.StatusOK, gin.H{"item": grant})
 }
 
@@ -385,7 +348,6 @@ func (h *handler) updateHostGrant(c *gin.Context) {
 		return
 	}
 	grant.UserGroupID = req.UserGroupID
-	grant.UserID = req.UserID
 	grant.TargetType = req.TargetType
 	grant.TargetID = req.TargetID
 	grant.Actions = bits
@@ -399,7 +361,7 @@ func (h *handler) updateHostGrant(c *gin.Context) {
 		return
 	}
 	h.fillHostGrant(&grant)
-	writeAudit(c, h.db, "修改主机授权", grantSubjectName(grant), "资源："+grant.TargetName+"；操作："+hostActionText(bits))
+	writeAudit(c, h.db, "修改主机授权", grant.GroupName, "资源："+grant.TargetName+"；操作："+hostActionText(bits))
 	c.JSON(http.StatusOK, gin.H{"item": grant})
 }
 
@@ -419,6 +381,6 @@ func (h *handler) deleteHostGrant(c *gin.Context) {
 		fail(c, http.StatusInternalServerError, "删除主机授权失败")
 		return
 	}
-	writeAudit(c, h.db, "删除主机授权", grantSubjectName(grant), "资源："+grant.TargetName+"；操作："+hostActionText(grant.Actions))
+	writeAudit(c, h.db, "删除主机授权", grant.GroupName, "资源："+grant.TargetName+"；操作："+hostActionText(grant.Actions))
 	c.JSON(http.StatusOK, gin.H{"message": "主机授权已删除"})
 }
