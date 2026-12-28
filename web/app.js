@@ -423,6 +423,7 @@
       { key: 'plugins', label: '插件中心', icon: 'puzzle' },
       { key: 'records', label: '操作记录', icon: 'history' },
       { key: 'audits', label: '审计日志', icon: 'list' },
+      { key: 'permissions', label: '权限管理', icon: 'lock', adminOnly: true },
       { key: 'users', label: '用户管理', icon: 'users', adminOnly: true },
       { key: 'settings', label: '系统设置', icon: 'settings', adminOnly: true }
     ] }
@@ -4979,8 +4980,253 @@
     });
   }
 
-  /* ============================== 页面：RDP 远程桌面 ============================== */
+  /* ============================== 页面：权限管理（预览） ============================== */
 
+  const PERMISSION_PREVIEW_ACTIONS = [
+    { key: 'view', label: '查看' },
+    { key: 'list', label: '列表' },
+    { key: 'create', label: '创建' },
+    { key: 'update', label: '修改' },
+    { key: 'delete', label: '删除' }
+  ];
+  const PERMISSION_PREVIEW_ROLES = [
+    { key: 'admin', code: 'system-admin', name: '系统管理员', description: '拥有平台全部权限，不参与资源权限限制', scope: '全局' },
+    { key: 'operator', code: 'system-operator', name: '操作员', description: '执行日常主机与运维操作', scope: '全局' },
+    { key: 'viewer', code: 'system-viewer', name: '只读成员', description: '只读查看平台资源', scope: '全局' }
+  ];
+  const PERMISSION_PREVIEW_STORAGE_KEY = 'opsdeck_permission_preview_v1';
+  const PERMISSION_PREVIEW_ROLE_KEY = 'opsdeck_permission_preview_role';
+
+  function permissionPreviewSaved() {
+    try {
+      const raw = localStorage.getItem(PERMISSION_PREVIEW_STORAGE_KEY);
+      const data = raw ? JSON.parse(raw) : {};
+      return data && typeof data === 'object' ? data : {};
+    } catch (e) {
+      return {};
+    }
+  }
+
+  function permissionPreviewPluginVerb(action) {
+    const fixed = {
+      host_list: 'list', host_add: 'create', host_edit: 'update', host_delete: 'delete',
+      overview: 'view', list_vms: 'list', vm_power: 'update', snapshot_data: 'view',
+      snapshots: 'update', guest_os_list: 'list', vm_inventory: 'list', vm_detail: 'view',
+      vm_console_ticket: 'view', create_vm: 'create', clone_vm: 'create', reconfigure_vm: 'update',
+      register_vm: 'create', unregister_vm: 'delete', delete_vm: 'delete', datastores: 'update'
+    };
+    const id = String((action && action.id) || '').toLowerCase();
+    if (fixed[id]) return fixed[id];
+    const text = (id + ' ' + String((action && action.name) || '')).toLowerCase();
+    if (/(delete|remove|unregister|destroy|删除|移除|销毁|注销)/.test(text)) return 'delete';
+    if (/(create|add|clone|register|创建|添加|注册|克隆)/.test(text)) return 'create';
+    if (/(edit|update|reconfigure|power|snapshot|move|mkdir|修改|编辑|电源|快照|移动|重命名)/.test(text)) return 'update';
+    if (/(list|inventory|menu|列表|清单)/.test(text)) return 'list';
+    return 'view';
+  }
+
+  function permissionPreviewBuildCatalog(data) {
+    const hosts = data.hosts || [];
+    const groups = data.groups || [];
+    const plugins = data.plugins || [];
+    const all = ['view', 'list', 'create', 'update', 'delete'];
+    const catalog = [];
+    const seenGroup = {};
+    groups.forEach(function (group) {
+      const members = hosts.filter(function (host) { return (host.group_name || '默认分组') === group.name; });
+      const resources = [{ key: 'group:' + group.id + ':all', name: '*', subtitle: '该分组全部主机（' + members.length + ' 台）', actions: all.slice() }];
+      members.forEach(function (host) {
+        resources.push({
+          key: 'host:' + host.id,
+          name: host.name,
+          subtitle: (host.protocol || 'ssh').toUpperCase() + ' · ' + host.ip,
+          actions: ['view', 'update', 'delete']
+        });
+      });
+      seenGroup[group.name] = true;
+      catalog.push({ key: 'hostgroup:' + group.id, source: 'host', label: group.name, resources: resources });
+    });
+    const orphanHosts = hosts.filter(function (host) { return !seenGroup[host.group_name || '默认分组']; });
+    if (orphanHosts.length) {
+      catalog.push({
+        key: 'hostgroup:other', source: 'host', label: '未分组资产',
+        resources: orphanHosts.map(function (host) {
+          return { key: 'host:' + host.id, name: host.name, subtitle: (host.protocol || 'ssh').toUpperCase() + ' · ' + host.ip, actions: ['view', 'update', 'delete'] };
+        })
+      });
+    }
+    catalog.push({
+      key: 'ops', source: 'ops', label: '运维操作',
+      resources: [
+        { key: 'ops:terminal', name: 'Web 终端', subtitle: '会话与终端连接', actions: ['view', 'list', 'create', 'delete'] },
+        { key: 'ops:rdp', name: 'RDP 远程桌面', subtitle: '远程桌面连接与录像', actions: ['view', 'list', 'create', 'delete'] },
+        { key: 'ops:sftp', name: 'SFTP 文件传输', subtitle: '浏览、上传与下载', actions: ['list', 'create'] },
+        { key: 'ops:exec', name: '批量执行', subtitle: '命令执行与执行记录', actions: ['view', 'list', 'create', 'delete'] },
+        { key: 'ops:deploy', name: '一键部署', subtitle: '部署模板与部署记录', actions: ['view', 'list', 'create', 'update', 'delete'] },
+        { key: 'ops:cron', name: '定时任务', subtitle: '周期任务与手动触发', actions: all.slice() }
+      ]
+    });
+    catalog.push({
+      key: 'system', source: 'system', label: '系统管理',
+      resources: [
+        { key: 'system:users', name: '用户管理', subtitle: '平台用户与角色', actions: all.slice() },
+        { key: 'system:settings', name: '系统设置', subtitle: '运行参数与清理策略', actions: ['view', 'update'] },
+        { key: 'system:audits', name: '审计日志', subtitle: '平台操作审计', actions: ['view', 'list'] },
+        { key: 'system:sessions', name: '操作记录', subtitle: '终端与远程桌面记录', actions: ['view', 'list', 'delete'] },
+        { key: 'system:plugins', name: '插件中心', subtitle: '安装、升级、启停与卸载', actions: all.slice() }
+      ]
+    });
+    plugins.forEach(function (plugin) {
+      const actions = (plugin.actions || []).map(function (action) {
+        const verb = permissionPreviewPluginVerb(action);
+        return {
+          key: 'plugin:' + plugin.key + ':' + action.id,
+          name: action.name || action.id,
+          subtitle: 'action: ' + action.id + ' · 自动归类: ' + (PERMISSION_PREVIEW_ACTIONS.find(function (a) { return a.key === verb; }) || {}).label,
+          actions: [verb],
+          pluginVerb: verb
+        };
+      });
+      if (!actions.length) {
+        actions.push({ key: 'plugin:' + plugin.key + ':*', name: '插件页面访问', subtitle: plugin.version ? 'v' + plugin.version : '', actions: ['view'] });
+      }
+      catalog.push({
+        key: 'plugin:' + plugin.key, source: 'plugin', label: '插件 · ' + plugin.name,
+        pluginType: plugin.type, pluginVersion: plugin.version, resources: actions
+      });
+    });
+    return { groups: catalog, hosts: hosts, users: data.users || [], plugins: plugins };
+  }
+
+  function permissionPreviewDefaultChecked(roleKey, group, actionKey) {
+    if (roleKey === 'admin') return true;
+    if (roleKey === 'viewer') return actionKey === 'view' || actionKey === 'list';
+    if (group.source === 'system') return actionKey === 'view' || actionKey === 'list';
+    if (group.source === 'plugin') return group.pluginType === 'remote';
+    return true;
+  }
+
+  async function renderPermissionsPreview(root) {
+    const results = await Promise.all([api('/users'), api('/hosts'), api('/groups'), api('/plugins')]);
+    const data = {
+      users: results[0].items || [],
+      hosts: results[1].items || [],
+      groups: results[2].items || [],
+      plugins: results[3].items || []
+    };
+    const catalog = permissionPreviewBuildCatalog(data);
+    const saved = permissionPreviewSaved();
+    let roleKey = 'admin';
+    try { roleKey = localStorage.getItem(PERMISSION_PREVIEW_ROLE_KEY) || 'admin'; } catch (e) { /* ignore */ }
+    if (!PERMISSION_PREVIEW_ROLES.some(function (role) { return role.key === roleKey; })) roleKey = 'admin';
+    const role = PERMISSION_PREVIEW_ROLES.find(function (item) { return item.key === roleKey; });
+    const roleUsers = data.users.filter(function (user) { return user.role === roleKey; });
+    const savedRole = saved[roleKey] || {};
+
+    const rowsHtml = catalog.groups.map(function (group) {
+      return group.resources.map(function (resource, index) {
+        const rowStart = index === 0
+          ? '<td rowspan="' + group.resources.length + '" class="pp-group-cell"><div class="cell-strong">' + esc(group.label) + '</div>' +
+            (group.source === 'plugin' ? '<div class="cell-sub">自动生成 · ' + group.resources.length + ' 项</div>' : '<div class="cell-sub">' + group.resources.length + ' 项资源</div>') + '</td>'
+          : '';
+        const checks = PERMISSION_PREVIEW_ACTIONS.map(function (action) {
+          const applicable = (resource.actions || []).indexOf(action.key) >= 0;
+          const key = roleKey + '|' + group.key + '|' + resource.key + '|' + action.key;
+          const checked = Object.prototype.hasOwnProperty.call(savedRole, key)
+            ? !!savedRole[key]
+            : (applicable && permissionPreviewDefaultChecked(roleKey, group, action.key));
+          return '<td class="pp-check-cell">' +
+            '<input class="pp-check" type="checkbox" data-pp-key="' + esc(key) + '"' + (checked ? ' checked' : '') + (applicable ? '' : ' disabled') + ' aria-label="' + esc(resource.name + ' ' + action.label) + '">' +
+            '</td>';
+        }).join('');
+        return '<tr class="pp-resource-row">' + rowStart +
+          '<td><div class="cell-strong">' + esc(resource.name) + '</div>' + (resource.subtitle ? '<div class="cell-sub">' + esc(resource.subtitle) + '</div>' : '') + '</td>' +
+          checks + '</tr>';
+      }).join('');
+    }).join('');
+
+    const roleOptions = PERMISSION_PREVIEW_ROLES.map(function (item) {
+      const count = data.users.filter(function (user) { return user.role === item.key; }).length;
+      return '<option value="' + item.key + '"' + (item.key === roleKey ? ' selected' : '') + '>' + esc(item.name) + '（' + count + ' 人）</option>';
+    }).join('');
+    const userRows = roleUsers.length
+      ? roleUsers.map(function (user) {
+          return '<tr><td class="cell-strong">' + esc(user.username) + '</td><td>' + esc(user.display_name || '—') + '</td><td><span class="tag ' + (user.role === 'admin' ? 'tag-indigo' : user.role === 'operator' ? 'tag-green' : 'tag-plain') + '">' + esc(ROLE_LABELS[user.role] || user.role) + '</span></td><td class="muted">当前按 users.role 关联</td></tr>';
+        }).join('')
+      : '<tr><td colspan="4"><div class="muted" style="padding:20px;text-align:center">该角色暂无关联用户</div></td></tr>';
+
+    root.innerHTML =
+      '<div class="notice" style="margin-bottom:12px"><strong>预览版</strong>：按 Kuboard 的角色权限矩阵展示当前资产、功能资源与已安装插件动作；勾选结果只保存在当前浏览器，不参与实际接口鉴权。</div>' +
+      '<div class="card">' +
+        '<div class="card-head"><h3>角色详情</h3><div style="display:flex;align-items:center;gap:8px">' +
+          '<label class="muted" for="pp-role-select">查看角色</label><select class="input" id="pp-role-select" style="width:230px">' + roleOptions + '</select>' +
+        '</div></div>' +
+        '<div class="card-body">' +
+          '<div class="pp-role-grid">' +
+            '<div><span>编号</span><strong>' + esc(role.code) + '</strong></div>' +
+            '<div><span>名称</span><strong>' + esc(role.name) + '</strong></div>' +
+            '<div><span>作用域类型</span><em class="tag tag-green">' + esc(role.scope) + '</em></div>' +
+            '<div class="wide"><span>描述</span><strong>' + esc(role.description) + '</strong></div>' +
+            '<div><span>当前资产</span><strong>' + data.hosts.length + ' 台主机 / ' + data.groups.length + ' 个分组</strong></div>' +
+            '<div><span>已安装插件</span><strong>' + data.plugins.length + ' 个</strong></div>' +
+            '<div><span>关联用户</span><strong>' + esc(roleUsers.map(function (u) { return u.username; }).join('、') || '—') + '</strong></div>' +
+          '</div>' +
+          '<div class="pp-tabs"><button type="button" class="pp-tab-button active" data-pp-tab="matrix">权限</button><button type="button" class="pp-tab-button" data-pp-tab="users">关联用户</button></div>' +
+        '</div>' +
+      '</div>' +
+      '<div id="pp-panel-matrix" class="pp-panel">' +
+        '<div class="card" style="margin-top:14px">' +
+          '<div class="card-head"><h3>资源权限矩阵</h3><button type="button" class="btn primary" id="pp-save-grants">' + I.check + '保存授权</button></div>' +
+          '<div class="table-wrap"><table class="pp-matrix"><thead><tr><th>资源分组</th><th>资源名称</th>' +
+            PERMISSION_PREVIEW_ACTIONS.map(function (a) { return '<th class="pp-check-cell">' + a.label + '</th>'; }).join('') +
+          '</tr></thead><tbody>' + rowsHtml + '</tbody></table></div>' +
+          '<div class="card-foot-note">插件动作由已安装插件自动生成；当前预览按动作 ID 归类到查看 / 列表 / 创建 / 修改 / 删除。勾选“未适用的操作”会被禁用。</div>' +
+        '</div>' +
+      '</div>' +
+      '<div id="pp-panel-users" class="pp-panel" hidden>' +
+        '<div class="card" style="margin-top:14px">' +
+          '<div class="card-head"><h3>关联用户</h3></div>' +
+          '<div class="table-wrap"><table><thead><tr><th>用户名</th><th>显示名称</th><th>角色</th><th>关联方式</th></tr></thead><tbody>' + userRows + '</tbody></table></div>' +
+          '<div class="card-foot-note">预览版先按 users.role 直接关联用户；正式版按截图中的「用户组 → 角色」关联。</div>' +
+        '</div>' +
+      '</div>';
+
+    const roleSelect = $('#pp-role-select');
+    if (roleSelect) {
+      roleSelect.addEventListener('change', function () {
+        try { localStorage.setItem(PERMISSION_PREVIEW_ROLE_KEY, this.value); } catch (e) { /* ignore */ }
+        renderPermissionsPreview(root);
+      });
+    }
+    $$('.pp-tab-button', root).forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        const tab = btn.dataset.ppTab;
+        $$('.pp-tab-button', root).forEach(function (b) { b.classList.toggle('active', b === btn); });
+        var matrix = $('#pp-panel-matrix'); var users = $('#pp-panel-users');
+        if (matrix) matrix.hidden = tab !== 'matrix';
+        if (users) users.hidden = tab !== 'users';
+      });
+    });
+    const saveBtn = $('#pp-save-grants');
+    if (saveBtn) {
+      saveBtn.addEventListener('click', function () {
+        const state = permissionPreviewSaved();
+        const roleState = {};
+        root.querySelectorAll('input.pp-check[data-pp-key]').forEach(function (checkbox) {
+          roleState[checkbox.dataset.ppKey] = checkbox.checked;
+        });
+        state[roleKey] = roleState;
+        try {
+          localStorage.setItem(PERMISSION_PREVIEW_STORAGE_KEY, JSON.stringify(state));
+          toast('预览权限已保存到当前浏览器');
+        } catch (e) {
+          toast('保存失败：浏览器本地存储不可用', 'error');
+        }
+      });
+    }
+  }
+
+  /* ============================== 页面：RDP 远程桌面 ============================== */
   let rdpWasm = null;
   const rdpState = {
     session: null,
@@ -7251,6 +7497,7 @@
     records: { title: '操作记录', sub: '记录 Web 终端命令与返回内容、RDP 远程桌面会话与画面录像', nav: 'records', render: renderRecords },
     audits: { title: '审计日志', sub: '记录登录与关键操作，便于追溯', nav: 'audits', render: renderAudits },
     users: { title: '用户管理', sub: '管理平台账号与角色权限', nav: 'users', render: renderUsers, adminOnly: true },
+    permissions: { title: '权限管理', sub: '按角色配置资源权限矩阵（预览版，暂不参与实际鉴权）', nav: 'permissions', render: renderPermissionsPreview, adminOnly: true },
     settings: { title: '系统设置', sub: '配置平台运行参数', nav: 'settings', render: renderSettings, adminOnly: true }
   };
 

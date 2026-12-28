@@ -1536,3 +1536,24 @@ textarea.deploy-step-textarea:focus { border: none; box-shadow: none; }
   .plugin-toolbar { align-items: flex-start; }
   .plugin-card-admin { flex-direction: column; }
 }
+
+/* 权限管理（角色权限矩阵预览） */
+.pp-role-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 22px; margin-bottom: 16px; }
+.pp-role-grid > div { display: flex; align-items: baseline; gap: 10px; min-width: 0; font-size: 12.5px; }
+.pp-role-grid > div.wide { grid-column: 1 / -1; }
+.pp-role-grid span { flex: 0 0 76px; color: var(--text-3); }
+.pp-role-grid strong { color: var(--text); font-weight: 600; overflow-wrap: anywhere; }
+.pp-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); }
+.pp-tab-button { padding: 8px 13px; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; background: transparent; color: var(--text-3); font: inherit; font-size: 13px; cursor: pointer; }
+.pp-tab-button:hover { color: var(--text); }
+.pp-tab-button.active { color: var(--primary); border-bottom-color: var(--primary); font-weight: 600; }
+.pp-panel[hidden] { display: none !important; }
+.pp-matrix th.pp-check-cell, .pp-matrix td.pp-check-cell { text-align: center; width: 58px; white-space: nowrap; }
+.pp-check-cell input.pp-check { width: 16px; height: 16px; accent-color: var(--primary); cursor: pointer; }
+.pp-check-cell input.pp-check:disabled { cursor: not-allowed; opacity: .35; }
+.pp-group-cell { vertical-align: top !important; min-width: 126px; background: #fbfcff; border-right: 1px solid var(--border); }
+.pp-matrix td { padding-top: 9px; padding-bottom: 9px; }
+.pp-matrix .cell-sub { margin-top: 2px; }
+.pp-role-grid em.tag { font-style: normal; }
+@media (max-width: 800px) { .pp-role-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .pp-role-grid { grid-template-columns: 1fr; } }
