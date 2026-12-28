@@ -280,9 +280,6 @@ func (h *handler) rdpProxy(c *gin.Context) {
 		fail(c, http.StatusNotFound, "主机不存在")
 		return
 	}
-	if !h.requireHostAction(c, &host, model.HostActionConnect) {
-		return
-	}
 	if host.Protocol != model.ProtocolRDP {
 		fail(c, http.StatusBadRequest, "该主机未配置为 RDP 远程桌面协议")
 		return

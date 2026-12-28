@@ -89,34 +89,6 @@ type UserGroupMember struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
-// 主机资产的授权操作位。管理员不受这些规则限制。
-const (
-	HostActionView = 1 << iota
-	HostActionList
-	HostActionCreate
-	HostActionUpdate
-	HostActionDelete
-	HostActionConnect
-	HostActionExecute
-)
-
-type HostGrant struct {
-	ID          uint       `gorm:"primaryKey" json:"id"`
-	UserGroupID uint       `gorm:"not null;index" json:"user_group_id"`
-	TargetType  string     `gorm:"size:16;not null" json:"target_type"`
-	TargetID    uint       `gorm:"not null" json:"target_id"`
-	Actions     int        `gorm:"not null" json:"actions"`
-	Enabled     bool       `gorm:"default:true" json:"enabled"`
-	ExpiresAt   *time.Time `json:"expires_at"`
-	Remark      string     `gorm:"size:255" json:"remark"`
-	CreatedBy   string     `gorm:"size:64" json:"created_by"`
-	CreatedAt   time.Time  `json:"created_at"`
-	UpdatedAt   time.Time  `json:"updated_at"`
-	GroupName   string     `gorm:"-" json:"group_name"`
-	TargetName  string     `gorm:"-" json:"target_name"`
-	ActionNames []string   `gorm:"-" json:"action_names"`
-}
-
 // AssetAccount 可复用的资产登录账号（登录用户 + 密码/私钥），可被多台主机引用。
 // 凭据使用 AES-GCM 加密后落库；主机绑定账号后连接时以账号中的凭据为准。
 type AssetAccount struct {

@@ -135,7 +135,6 @@ func TestRdpRecordOwnershipAndProxyFallback(t *testing.T) {
 	}
 	opToken, _, _ := auth.GenerateToken(env.cfg.JWTSecret, &model.User{ID: 2, Username: "op", Role: model.RoleOperator})
 	viewerToken, _, _ := auth.GenerateToken(env.cfg.JWTSecret, &model.User{ID: 3, Username: "viewer", Role: model.RoleViewer})
-	grantTestHostViewConnect(t, env, 2, host.ID)
 
 	// viewer 不能创建记录
 	status, _ := env.do(t, http.MethodPost, "/api/rdp-sessions", viewerToken, map[string]any{"host_id": host.ID})

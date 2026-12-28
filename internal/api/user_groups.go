@@ -258,7 +258,6 @@ func (h *handler) deleteUserGroup(c *gin.Context) {
 		fail(c, http.StatusInternalServerError, "删除用户组失败")
 		return
 	}
-	_ = h.db.Where("user_group_id = ?", id).Delete(&model.HostGrant{}).Error
 	writeAudit(c, h.db, "删除用户组", group.Name, "描述："+group.Description)
 	c.JSON(http.StatusOK, gin.H{"message": "用户组已删除"})
 }

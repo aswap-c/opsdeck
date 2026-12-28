@@ -54,33 +54,6 @@ func (h *handler) normalizeCronTarget(targetType, targetValue string) (string, s
 	}
 }
 
-func (h *handler) cronHostIDs(targetType, targetValue string) ([]uint, error) {
-	var ids []uint
-	if targetType == "hosts" {
-		raw := parseHostIDs(targetValue)
-		if len(raw) == 0 {
-			return ids, nil
-		}
-		err := h.db.Model(&model.Host{}).
-			Where("id IN ? AND COALESCE(protocol, '') <> ?", raw, model.ProtocolRDP).
-			Pluck("id", &ids).Error
-		return ids, err
-	}
-	err := h.db.Model(&model.Host{}).
-		Where("group_name = ? AND COALESCE(protocol, '') <> ?", strings.TrimSpace(targetValue), model.ProtocolRDP).
-		Pluck("id", &ids).Error
-	return ids, err
-}
-
-func (h *handler) requireCronTargetAction(c *gin.Context, targetType, targetValue string) bool {
-	ids, err := h.cronHostIDs(targetType, targetValue)
-	if err != nil {
-		fail(c, http.StatusInternalServerError, "查询定时任务目标失败")
-		return false
-	}
-	return h.requireHostIDsAction(c, ids, model.HostActionExecute)
-}
-
 func (h *handler) listCron(c *gin.Context) {
 	items := make([]model.CronTask, 0)
 	if err := h.db.Order("id DESC").Find(&items).Error; err != nil {
@@ -131,9 +104,6 @@ func (h *handler) createCron(c *gin.Context) {
 	nt, nv, err := h.normalizeCronTarget(targetType, targetValue)
 	if err != nil {
 		fail(c, http.StatusBadRequest, err.Error())
-		return
-	}
-	if !h.requireCronTargetAction(c, nt, nv) {
 		return
 	}
 	enabled := true
@@ -224,9 +194,6 @@ func (h *handler) updateCron(c *gin.Context) {
 		task.Enabled = *req.Enabled
 	}
 
-	if !h.requireCronTargetAction(c, task.TargetType, task.TargetValue) {
-		return
-	}
 	if err := h.db.Save(&task).Error; err != nil {
 		fail(c, http.StatusInternalServerError, "更新定时任务失败")
 		return
@@ -250,9 +217,6 @@ func (h *handler) deleteCron(c *gin.Context) {
 		fail(c, http.StatusNotFound, "定时任务不存在")
 		return
 	}
-	if !h.requireCronTargetAction(c, task.TargetType, task.TargetValue) {
-		return
-	}
 	h.sched.Remove(task.ID)
 	if err := h.db.Delete(&task).Error; err != nil {
 		fail(c, http.StatusInternalServerError, "删除定时任务失败")
@@ -271,9 +235,6 @@ func (h *handler) runCronNow(c *gin.Context) {
 	var task model.CronTask
 	if err := h.db.First(&task, id).Error; err != nil {
 		fail(c, http.StatusNotFound, "定时任务不存在")
-		return
-	}
-	if !h.requireCronTargetAction(c, task.TargetType, task.TargetValue) {
 		return
 	}
 	ex, err := h.sched.RunTask(task.ID, ctxUsername(c), "manual")

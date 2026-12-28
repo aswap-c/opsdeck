@@ -213,9 +213,6 @@ func (h *handler) runPlugin(c *gin.Context) {
 		fail(c, http.StatusBadRequest, "缺少 action_id")
 		return
 	}
-	if p.Type == model.PluginTypeRemote && !h.requireHostIDsAction(c, req.HostIDs, model.HostActionExecute) {
-		return
-	}
 	run, results, err := h.plugin.Run(&p, req.ActionID, req.Params, req.HostIDs, ctxUsername(c), ctxRole(c))
 	if err != nil {
 		fail(c, http.StatusBadRequest, err.Error())
