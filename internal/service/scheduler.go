@@ -164,6 +164,19 @@ func (s *Scheduler) RunTask(taskID uint, operator, source string) (*model.Execut
 	for _, h := range hosts {
 		ids = append(ids, h.ID)
 	}
+	actor := operator
+	if source == "schedule" {
+		actor = task.Operator
+	}
+	allowed, err := UserCanAccessHosts(s.db, actor, ids, model.AccessExecute)
+	if err != nil {
+		s.setStatus(task.ID, model.ExecFailed)
+		return nil, fmt.Errorf("校验定时任务执行权限失败: %v", err)
+	}
+	if !allowed {
+		s.setStatus(task.ID, model.ExecFailed)
+		return nil, errors.New("任务创建人已无目标主机的执行权限")
+	}
 	now := time.Now()
 	s.db.Model(&model.CronTask{}).Where("id = ?", task.ID).Updates(map[string]any{
 		"last_run_at": now,

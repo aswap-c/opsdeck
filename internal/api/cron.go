@@ -54,11 +54,63 @@ func (h *handler) normalizeCronTarget(targetType, targetValue string) (string, s
 	}
 }
 
+func (h *handler) cronHostIDs(targetType, targetValue string) ([]uint, error) {
+	var ids []uint
+	if targetType == "hosts" {
+		raw := parseHostIDs(targetValue)
+		if len(raw) == 0 {
+			return ids, nil
+		}
+		err := h.db.Model(&model.Host{}).
+			Where("id IN ? AND COALESCE(protocol, '') <> ?", raw, model.ProtocolRDP).
+			Pluck("id", &ids).Error
+		return ids, err
+	}
+	err := h.db.Model(&model.Host{}).
+		Where("group_name = ? AND COALESCE(protocol, '') <> ?", strings.TrimSpace(targetValue), model.ProtocolRDP).
+		Pluck("id", &ids).Error
+	return ids, err
+}
+
+func (h *handler) requireCronTargetAccess(c *gin.Context, targetType, targetValue string) bool {
+	ids, err := h.cronHostIDs(targetType, targetValue)
+	if err != nil {
+		fail(c, http.StatusInternalServerError, "查询定时任务目标失败")
+		return false
+	}
+	return h.requireHostIDsAccess(c, ids, model.AccessExecute)
+}
+
 func (h *handler) listCron(c *gin.Context) {
 	items := make([]model.CronTask, 0)
 	if err := h.db.Order("id DESC").Find(&items).Error; err != nil {
 		fail(c, http.StatusInternalServerError, "查询定时任务失败")
 		return
+	}
+	allowed, full, err := h.allowedHostScope(c, model.AccessExecute)
+	if err != nil {
+		fail(c, http.StatusInternalServerError, "校验主机权限失败")
+		return
+	}
+	if !full {
+		filtered := make([]model.CronTask, 0, len(items))
+		for _, task := range items {
+			ids, err := h.cronHostIDs(task.TargetType, task.TargetValue)
+			if err != nil {
+				continue
+			}
+			ok := len(ids) > 0
+			for _, id := range ids {
+				if !allowed[id] {
+					ok = false
+					break
+				}
+			}
+			if ok {
+				filtered = append(filtered, task)
+			}
+		}
+		items = filtered
 	}
 	c.JSON(http.StatusOK, gin.H{"items": items, "total": len(items)})
 }
@@ -104,6 +156,9 @@ func (h *handler) createCron(c *gin.Context) {
 	nt, nv, err := h.normalizeCronTarget(targetType, targetValue)
 	if err != nil {
 		fail(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	if !h.requireCronTargetAccess(c, nt, nv) {
 		return
 	}
 	enabled := true
@@ -194,6 +249,9 @@ func (h *handler) updateCron(c *gin.Context) {
 		task.Enabled = *req.Enabled
 	}
 
+	if !h.requireCronTargetAccess(c, task.TargetType, task.TargetValue) {
+		return
+	}
 	if err := h.db.Save(&task).Error; err != nil {
 		fail(c, http.StatusInternalServerError, "更新定时任务失败")
 		return
@@ -217,6 +275,9 @@ func (h *handler) deleteCron(c *gin.Context) {
 		fail(c, http.StatusNotFound, "定时任务不存在")
 		return
 	}
+	if !h.requireCronTargetAccess(c, task.TargetType, task.TargetValue) {
+		return
+	}
 	h.sched.Remove(task.ID)
 	if err := h.db.Delete(&task).Error; err != nil {
 		fail(c, http.StatusInternalServerError, "删除定时任务失败")
@@ -235,6 +296,9 @@ func (h *handler) runCronNow(c *gin.Context) {
 	var task model.CronTask
 	if err := h.db.First(&task, id).Error; err != nil {
 		fail(c, http.StatusNotFound, "定时任务不存在")
+		return
+	}
+	if !h.requireCronTargetAccess(c, task.TargetType, task.TargetValue) {
 		return
 	}
 	ex, err := h.sched.RunTask(task.ID, ctxUsername(c), "manual")

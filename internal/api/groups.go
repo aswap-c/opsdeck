@@ -122,6 +122,7 @@ func (h *handler) deleteGroup(c *gin.Context) {
 		fail(c, http.StatusInternalServerError, "删除分组失败")
 		return
 	}
+	_ = h.db.Where("target_type = ? AND target_id = ?", "group", group.ID).Delete(&model.AccessGrant{}).Error
 	writeAudit(c, h.db, "删除分组", group.Name, detail)
 	c.JSON(http.StatusOK, gin.H{"message": "分组已删除"})
 }

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 
 	"opsplatform/internal/model"
 )
@@ -27,9 +28,27 @@ type dashboardSummary struct {
 func (h *handler) dashboard(c *gin.Context) {
 	var s dashboardSummary
 
-	h.db.Model(&model.Host{}).Count(&s.HostTotal)
-	h.db.Model(&model.Host{}).Where("status = ?", model.HostOnline).Count(&s.HostOnline)
-	h.db.Model(&model.Host{}).Where("status = ?", model.HostOffline).Count(&s.HostOffline)
+	allowed, full, err := h.allowedHostScope(c, model.AccessView)
+	if err != nil {
+		fail(c, http.StatusInternalServerError, "校验主机权限失败")
+		return
+	}
+	hostScope := func(q *gorm.DB) *gorm.DB {
+		if full {
+			return q
+		}
+		ids := make([]uint, 0, len(allowed))
+		for id := range allowed {
+			ids = append(ids, id)
+		}
+		if len(ids) == 0 {
+			return q.Where("1 = 0")
+		}
+		return q.Where("id IN ?", ids)
+	}
+	hostScope(h.db.Model(&model.Host{})).Count(&s.HostTotal)
+	hostScope(h.db.Model(&model.Host{})).Where("status = ?", model.HostOnline).Count(&s.HostOnline)
+	hostScope(h.db.Model(&model.Host{})).Where("status = ?", model.HostOffline).Count(&s.HostOffline)
 	if s.HostUnknown = s.HostTotal - s.HostOnline - s.HostOffline; s.HostUnknown < 0 {
 		s.HostUnknown = 0
 	}
@@ -43,7 +62,7 @@ func (h *handler) dashboard(c *gin.Context) {
 	h.db.Model(&model.CronTask{}).Count(&s.CronTotal)
 	h.db.Model(&model.CronTask{}).Where("enabled = ?", true).Count(&s.CronEnabled)
 
-	s.Groups = listGroups(h.db)
+	s.Groups = listGroupsScoped(h.db, allowed)
 	s.RecentExecutions = make([]model.Execution, 0, 8)
 	h.db.Order("id DESC").Limit(8).Find(&s.RecentExecutions)
 	s.RecentAudits = make([]model.AuditLog, 0, 8)

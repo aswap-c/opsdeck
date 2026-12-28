@@ -145,6 +145,11 @@ func ensureGroup(db *gorm.DB, name string) {
 
 // listGroups 返回全部分组（包括还没有主机的空分组），按创建顺序排列，并附带主机数与在线数。
 func listGroups(db *gorm.DB) []groupStat {
+	return listGroupsScoped(db, nil)
+}
+
+// listGroupsScoped 在 allowed 非 nil 时只统计这些主机，并隐藏只包含未授权主机的分组。
+func listGroupsScoped(db *gorm.DB, allowed map[uint]bool) []groupStat {
 	var groups []model.HostGroup
 	db.Order("id ASC").Find(&groups)
 
@@ -153,7 +158,18 @@ func listGroups(db *gorm.DB) []groupStat {
 		Total     int64
 		Online    int64
 	}
-	db.Model(&model.Host{}).
+	hostQuery := db.Model(&model.Host{})
+	if allowed != nil {
+		if len(allowed) == 0 {
+			return []groupStat{}
+		}
+		ids := make([]uint, 0, len(allowed))
+		for id := range allowed {
+			ids = append(ids, id)
+		}
+		hostQuery = hostQuery.Where("id IN ?", ids)
+	}
+	hostQuery.
 		Select("group_name, count(*) AS total, sum(CASE WHEN status = ? THEN 1 ELSE 0 END) AS online", model.HostOnline).
 		Group("group_name").
 		Scan(&rows)
@@ -187,15 +203,51 @@ func listGroups(db *gorm.DB) []groupStat {
 	}
 
 	childParents := make(map[uint]bool, len(groups))
+	visible := make(map[string]bool, len(rows))
+	if allowed != nil {
+		for _, row := range rows {
+			name := strings.TrimSpace(row.GroupName)
+			if name == "" {
+				name = "默认分组"
+			}
+			visible[name] = true
+		}
+	}
 	for _, g := range groups {
 		if g.ParentID != nil && *g.ParentID > 0 {
 			childParents[*g.ParentID] = true
+		}
+	}
+	if allowed != nil {
+		byID := make(map[uint]model.HostGroup, len(groups))
+		for _, g := range groups {
+			byID[g.ID] = g
+		}
+		changed := true
+		for changed {
+			changed = false
+			for _, g := range groups {
+				name := strings.TrimSpace(g.Name)
+				if !visible[name] || g.ParentID == nil {
+					continue
+				}
+				if parent, ok := byID[*g.ParentID]; ok {
+					parentName := strings.TrimSpace(parent.Name)
+					if parentName != "" && !visible[parentName] {
+						visible[parentName] = true
+						changed = true
+					}
+				}
+			}
 		}
 	}
 
 	out := make([]groupStat, 0, len(order))
 	for _, name := range order {
 		st := stats[name]
+		if allowed != nil && !visible[name] {
+			continue
+		}
 		// 默认分组为空（无主机且无子分组）时自动隐藏，避免界面出现空的默认分组。
 		if st.Name == "默认分组" && st.Total == 0 && !childParents[st.ID] {
 			continue
