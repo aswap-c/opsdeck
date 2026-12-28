@@ -58,6 +58,13 @@ func (h *handler) terminal(c *gin.Context) {
 		fail(c, http.StatusNotFound, "主机不存在")
 		return
 	}
+	accountID, ok := h.selectConnectionAccount(c, &host, c.Query("account_id"))
+	if !ok {
+		return
+	}
+	if accountID > 0 {
+		host.AccountID = &accountID
+	}
 	if err := h.dialer.ResolveCredentials(&host); err != nil {
 		fail(c, http.StatusBadRequest, err.Error())
 		return

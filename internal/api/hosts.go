@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 
 	"opsplatform/internal/model"
 	"opsplatform/internal/security"
@@ -16,19 +17,20 @@ import (
 )
 
 type hostReq struct {
-	Name       string `json:"name"`
-	IP         string `json:"ip"`
-	Port       int    `json:"port"`
-	Username   string `json:"username"`
-	Protocol   string `json:"protocol"`
-	AuthType   string `json:"auth_type"`
-	Password   string `json:"password"`
-	PrivateKey string `json:"private_key"`
-	AccountID  uint   `json:"account_id"`
-	GroupName  string `json:"group_name"`
-	Tags       string `json:"tags"`
-	OS         string `json:"os"`
-	Remark     string `json:"remark"`
+	Name       string  `json:"name"`
+	IP         string  `json:"ip"`
+	Port       int     `json:"port"`
+	Username   string  `json:"username"`
+	Protocol   string  `json:"protocol"`
+	AuthType   string  `json:"auth_type"`
+	Password   string  `json:"password"`
+	PrivateKey string  `json:"private_key"`
+	AccountID  uint    `json:"account_id"`
+	AccountIDs *[]uint `json:"account_ids"`
+	GroupName  string  `json:"group_name"`
+	Tags       string  `json:"tags"`
+	OS         string  `json:"os"`
+	Remark     string  `json:"remark"`
 }
 
 func normalizeHostReq(req *hostReq) error {
@@ -97,6 +99,109 @@ func (h *handler) resolveHostAccount(req *hostReq) (*model.AssetAccount, error) 
 	return &acc, nil
 }
 
+// selectConnectionAccount 校验连接时请求的资产账号。
+// 默认（不传 account_id）使用 Host.AccountID；管理员可以选任意已绑定账号，
+// 操作员只能使用默认账号。
+func (h *handler) selectConnectionAccount(c *gin.Context, host *model.Host, rawAccountID string) (uint, bool) {
+	if strings.TrimSpace(rawAccountID) == "" || strings.TrimSpace(rawAccountID) == "0" {
+		if host.AccountID != nil && *host.AccountID > 0 {
+			return *host.AccountID, true
+		}
+		return 0, true
+	}
+	accountID, err := strconv.ParseUint(strings.TrimSpace(rawAccountID), 10, 64)
+	if err != nil || accountID == 0 {
+		fail(c, http.StatusBadRequest, "资产账号参数无效")
+		return 0, false
+	}
+	if host.AccountID == nil || *host.AccountID == 0 {
+		fail(c, http.StatusBadRequest, "该主机未绑定资产账号")
+		return 0, false
+	}
+	var link model.HostAccount
+	if err := h.db.Where("host_id = ? AND account_id = ?", host.ID, accountID).First(&link).Error; err != nil {
+		fail(c, http.StatusBadRequest, "该资产账号未绑定到当前主机")
+		return 0, false
+	}
+	if ctxRole(c) != model.RoleAdmin && uint(accountID) != *host.AccountID {
+		fail(c, http.StatusForbidden, "当前角色只能使用主机默认账号")
+		return 0, false
+	}
+	return uint(accountID), true
+}
+
+func hostAccountIDs(req *hostReq) []uint {
+	if req.AccountIDs != nil {
+		seen := map[uint]bool{}
+		ids := make([]uint, 0, len(*req.AccountIDs))
+		for _, id := range *req.AccountIDs {
+			if id == 0 || seen[id] {
+				continue
+			}
+			seen[id] = true
+			ids = append(ids, id)
+		}
+		return ids
+	}
+	if req.AccountID > 0 {
+		return []uint{req.AccountID}
+	}
+	return nil
+}
+
+// prepareHostAccounts 校验多账号绑定，并确保请求中的 account_id 是绑定账号中的默认账号。
+func (h *handler) prepareHostAccounts(req *hostReq, protocol string) ([]uint, error) {
+	ids := hostAccountIDs(req)
+	if len(ids) == 0 {
+		req.AccountID = 0
+		return ids, nil
+	}
+	if req.AccountID > 0 && !containsUint(ids, req.AccountID) {
+		return nil, errors.New("默认账号必须是已绑定账号之一")
+	}
+	if req.AccountID == 0 {
+		req.AccountID = ids[0]
+	}
+	var accounts []model.AssetAccount
+	if err := h.db.Where("id IN ?", ids).Find(&accounts).Error; err != nil {
+		return nil, errors.New("查询资产账号失败")
+	}
+	if len(accounts) != len(ids) {
+		return nil, errors.New("选择的资产账号不存在")
+	}
+	if protocol == model.ProtocolRDP {
+		for _, acc := range accounts {
+			if acc.AuthType == model.AuthKey {
+				return nil, errors.New("RDP 主机仅支持密码认证的资产账号")
+			}
+		}
+	}
+	return ids, nil
+}
+
+func containsUint(values []uint, target uint) bool {
+	for _, value := range values {
+		if value == target {
+			return true
+		}
+	}
+	return false
+}
+
+func (h *handler) replaceHostAccounts(hostID uint, accountIDs []uint) error {
+	return h.db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("host_id = ?", hostID).Delete(&model.HostAccount{}).Error; err != nil {
+			return err
+		}
+		for _, accountID := range accountIDs {
+			if err := tx.Create(&model.HostAccount{HostID: hostID, AccountID: accountID}).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 func (h *handler) listHosts(c *gin.Context) {
 	q := h.db.Model(&model.Host{})
 	if s := strings.TrimSpace(c.Query("search")); s != "" {
@@ -146,6 +251,11 @@ func (h *handler) createHost(c *gin.Context) {
 		return
 	}
 	if err := normalizeHostReq(&req); err != nil {
+		fail(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	accountIDs, err := h.prepareHostAccounts(&req, req.Protocol)
+	if err != nil {
 		fail(c, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -201,6 +311,10 @@ func (h *handler) createHost(c *gin.Context) {
 		fail(c, http.StatusInternalServerError, "创建主机失败")
 		return
 	}
+	if err := h.replaceHostAccounts(host.ID, accountIDs); err != nil {
+		fail(c, http.StatusInternalServerError, "保存主机资产账号失败")
+		return
+	}
 	ensureGroup(h.db, host.GroupName)
 	one := []model.Host{host}
 	service.FillHostAccounts(h.db, one)
@@ -231,6 +345,11 @@ func (h *handler) updateHost(c *gin.Context) {
 		return
 	}
 	if err := normalizeHostReq(&req); err != nil {
+		fail(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	accountIDs, err := h.prepareHostAccounts(&req, req.Protocol)
+	if err != nil {
 		fail(c, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -296,6 +415,10 @@ func (h *handler) updateHost(c *gin.Context) {
 		fail(c, http.StatusInternalServerError, "读取主机失败")
 		return
 	}
+	if err := h.replaceHostAccounts(host.ID, accountIDs); err != nil {
+		fail(c, http.StatusInternalServerError, "保存主机资产账号失败")
+		return
+	}
 	one := []model.Host{host}
 	service.FillHostAccounts(h.db, one)
 	h.fillJumpInfo(one)
@@ -330,6 +453,7 @@ func (h *handler) deleteHost(c *gin.Context) {
 		fail(c, http.StatusInternalServerError, "删除主机失败")
 		return
 	}
+	_ = h.db.Where("host_id = ?", host.ID).Delete(&model.HostAccount{}).Error
 	writeAudit(c, h.db, "删除主机", host.Name+" ("+host.IP+")", "分组："+host.GroupName)
 	c.JSON(http.StatusOK, gin.H{"message": "主机已删除"})
 }
@@ -598,6 +722,13 @@ func (h *handler) rdpCredentials(c *gin.Context) {
 	if err := h.db.First(&host, id).Error; err != nil {
 		fail(c, http.StatusNotFound, "主机不存在")
 		return
+	}
+	accountID, ok := h.selectConnectionAccount(c, &host, c.Query("account_id"))
+	if !ok {
+		return
+	}
+	if accountID > 0 {
+		host.AccountID = &accountID
 	}
 	if host.Protocol != model.ProtocolRDP {
 		fail(c, http.StatusBadRequest, "该主机未配置为 RDP 远程桌面协议")

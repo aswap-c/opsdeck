@@ -28,7 +28,7 @@ OpsDeck 是一个单二进制、开箱即用的轻量运维平台，面向中小
 | 模块 | 说明 |
 | --- | --- |
 | 主机资产 | 按分组层级展示主机；支持多级子分组（最多 5 级）、折叠分组、分组内添加主机、分组删除与主机迁移；支持 SSH / RDP 两种协议；SSH 支持密码 / 私钥认证，RDP 使用 Windows 账户密码；凭据 AES-256-GCM 加密存储；支持新增弹窗内测试连接及主机列表一键测试：SSH 走完整登录认证，RDP 通过 NLA/CredSSP（NTLMv2）验证 Windows 账号密码，失败、密码错误或服务器未启用 NLA 都会明确提示 |
-| 资产账号 | 集中管理可复用的主机登录账号（账号名称、登录用户、密码 / SSH 私钥、备注）；凭据 AES-256-GCM 加密、页面不回显；主机新增 / 编辑时可绑定资产账号，登录用户与凭据由账号统一提供，支持一账号多主机复用；修改账号后引用主机自动使用最新凭据；显示引用主机数，被引用账号不可删除；RDP 主机只能绑定密码认证账号；写操作记入审计 |
+| 资产账号 | 集中管理可复用的主机登录账号（账号名称、登录用户、密码 / SSH 私钥、备注）；凭据 AES-256-GCM 加密、页面不回显；同一主机可绑定多个资产账号（`hosts.account_id` 为默认账号，`host_accounts` 为多账号绑定，新增 / 编辑主机支持 `account_ids`）；终端、RDP、SFTP 支持 `account_id` 选择，管理员可选任意已绑定账号，操作员只能使用默认账号；修改账号后引用主机自动使用最新凭据；显示引用主机数，被引用账号不可删除；RDP 主机只能绑定密码认证账号；写操作记入审计 |
 | 跳板路由 | 按主机、分组（含子分组）或 IP/CIDR 网段指定跳板机；优先级：主机 > 分组（子分组优先，沿父级继承）> 网段（最长前缀优先）；跳板机本身支持递归跳板（最多 5 级），保存时校验循环引用与层级；仅作用于 SSH 类功能 |
 | Web 终端 | 基于 xterm.js + WebSocket + SSH PTY；左侧主机目录树（仅 SSH 主机，按分组层级、可折叠 / 搜索 / 刷新），点击主机直接连接，支持多主机标签页同时会话；窗口大小同步；终端页内置 SFTP 文件传输（目录浏览、上传多选、下载，单文件上限 1 GiB） |
 | 操作记录 | 记录 Web 终端与 RDP 远程桌面会话。Web 终端记录主机、登录用户、平台操作人、起止时间、逐行命令与完整终端输出（含 ANSI 流），支持 xterm 只读回放，单会话输出最多 1 MiB；RDP 记录主机、Windows 用户、平台操作人、起止时间、时长、分辨率、断开原因与浏览器内录制的桌面画面（分片存储，支持视频回放，单会话录像上限 512 MiB）；支持按协议筛选、搜索、详情查看与删除；保存期限可配置并自动清理（含录像分片） |
@@ -198,7 +198,7 @@ flowchart LR
 | --- | --- | --- |
 | `users` (`User`) | `id`, `username`(unique), `password`(bcrypt), `display_name`, `role` | 平台用户；角色 admin / operator / viewer |
 | `hosts` (`Host`) | `id`, `name`, `ip`, `port`, `username`, `protocol`(ssh/rdp), `auth_type`(password/key), `password`(AES 密文), `private_key`(AES 密文), `account_id`, `group_name`, `tags`, `os`, `remark`, `status`, `last_seen_at` | 主机资产；`protocol` 默认 ssh；RDP 主机固定密码认证、默认端口 3389；旧数据启动时补齐 protocol；`account_id` 指向资产账号时连接使用账号凭据（主机自身 `password` / `private_key` 为空） |
-| `asset_accounts` (`AssetAccount`) | `id`, `name`(unique), `username`, `auth_type`(password/key), `password`(AES 密文), `private_key`(AES 密文), `remark` | 可复用的资产登录账号；可被多台主机通过 `hosts.account_id` 引用；列表返回 `host_count`；被主机引用时禁止删除，被 RDP 主机引用时禁止切换为私钥认证 |
+| `asset_accounts` (`AssetAccount`) | `id`, `name`(unique), `username`, `auth_type`(password/key), `password`(AES 密文), `private_key`(AES 密文), `remark` | 可复用的资产登录账号；通过 `host_accounts(host_id, account_id)` 与主机多对多绑定，`hosts.account_id` 为默认账号；列表返回 `host_count`；被主机引用时禁止删除，被 RDP 主机引用时禁止切换为私钥认证 |
 | `host_groups` (`HostGroup`) | `id`, `name`, `parent_id` | 多级分组（最多 5 级） |
 | `jump_routes` (`JumpRoute`) | `id`, `name`, `target_type`(host/group/cidr), `target_value`, `jump_host_id`, `enabled`, `remark` | SSH 跳板路由 |
 | `executions` (`Execution`) | `id`, `command`, `host_ids`, `status`, `success_count`, `total`, `operator`, `source`, `results_json`, 时间 | 批量执行 / 定时任务执行记录 |
@@ -394,7 +394,7 @@ flowchart LR
 | 插件安装 / 启停 / 卸载、运行本地脚本插件 | ✅ | — | — |
 | 用户管理、系统设置 | ✅ | — | — |
 
-权限管理预览：系统新增「权限管理」预览页，按角色展示资源分组 / 资源名称 / 查看·列表·创建·修改·删除矩阵；当前主机、主机分组和 ESXi 插件动作自动加入，勾选仅保存在当前浏览器，不参与实际接口鉴权。
+权限管理预览：系统新增「权限管理」预览页，按角色展示资源分组 / 资源名称 / 授权账号 / 查看·列表·创建·修改·删除矩阵；当前主机、主机分组和 ESXi 插件动作自动加入，授权账号列展示管理员可用全部绑定账号、操作员仅默认账号。勾选仅保存在当前浏览器，不参与实际接口鉴权。
 
 ## 9. 开发指南
 

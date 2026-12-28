@@ -92,29 +92,48 @@ type AssetAccount struct {
 // Host 被管理的主机资产。登录密码/私钥使用 AES-GCM 加密后落库。
 // 当 AccountID 指向资产账号时，连接使用该账号的登录用户、认证方式与凭据，主机自身凭据字段为空。
 type Host struct {
-	ID            uint       `gorm:"primaryKey" json:"id"`
-	Name          string     `gorm:"size:128;not null" json:"name"`
-	IP            string     `gorm:"size:128;not null;index" json:"ip"`
-	Port          int        `gorm:"default:22" json:"port"`
-	Username      string     `gorm:"size:64;not null" json:"username"`
-	Protocol      string     `gorm:"size:16;default:ssh" json:"protocol"`
-	AuthType      string     `gorm:"size:16;default:password" json:"auth_type"`
-	Password      string     `gorm:"type:text" json:"-"`
-	PrivateKey    string     `gorm:"type:text" json:"-"`
-	AccountID     *uint      `gorm:"index" json:"account_id"`
-	AccountName   string     `gorm:"-" json:"account_name"`
-	JumpHostID    *uint      `gorm:"index" json:"-"`
-	JumpHostName  string     `gorm:"-" json:"jump_host_name"`
-	JumpRouteName string     `gorm:"-" json:"jump_route_name"`
-	GroupName     string     `gorm:"size:64;index" json:"group_name"`
-	Tags          string     `gorm:"size:255" json:"tags"`
-	OS            string     `gorm:"size:64" json:"os"`
-	Remark        string     `gorm:"size:255" json:"remark"`
-	Status        string     `gorm:"size:16;default:unknown" json:"status"`
-	LastSeenAt    *time.Time `json:"last_seen_at"`
-	HasSecret     bool       `gorm:"-" json:"has_secret"`
-	CreatedAt     time.Time  `json:"created_at"`
-	UpdatedAt     time.Time  `json:"updated_at"`
+	ID            uint              `gorm:"primaryKey" json:"id"`
+	Name          string            `gorm:"size:128;not null" json:"name"`
+	IP            string            `gorm:"size:128;not null;index" json:"ip"`
+	Port          int               `gorm:"default:22" json:"port"`
+	Username      string            `gorm:"size:64;not null" json:"username"`
+	Protocol      string            `gorm:"size:16;default:ssh" json:"protocol"`
+	AuthType      string            `gorm:"size:16;default:password" json:"auth_type"`
+	Password      string            `gorm:"type:text" json:"-"`
+	PrivateKey    string            `gorm:"type:text" json:"-"`
+	AccountID     *uint             `gorm:"index" json:"account_id"`
+	AccountName   string            `gorm:"-" json:"account_name"`
+	JumpHostID    *uint             `gorm:"index" json:"-"`
+	JumpHostName  string            `gorm:"-" json:"jump_host_name"`
+	JumpRouteName string            `gorm:"-" json:"jump_route_name"`
+	GroupName     string            `gorm:"size:64;index" json:"group_name"`
+	Tags          string            `gorm:"size:255" json:"tags"`
+	OS            string            `gorm:"size:64" json:"os"`
+	Remark        string            `gorm:"size:255" json:"remark"`
+	Status        string            `gorm:"size:16;default:unknown" json:"status"`
+	LastSeenAt    *time.Time        `json:"last_seen_at"`
+	HasSecret     bool              `gorm:"-" json:"has_secret"`
+	Accounts      []HostAccountView `gorm:"-" json:"accounts,omitempty"`
+	CreatedAt     time.Time         `json:"created_at"`
+	UpdatedAt     time.Time         `json:"updated_at"`
+}
+
+// HostAccount 是一台主机与一个资产账号的绑定关系。一台主机可以绑定多个
+// 账号，Host.AccountID 保留为默认账号，确保旧的连接逻辑继续可用。
+type HostAccount struct {
+	ID        uint      `gorm:"primaryKey" json:"id"`
+	HostID    uint      `gorm:"not null;index;uniqueIndex:idx_host_account_pair" json:"host_id"`
+	AccountID uint      `gorm:"not null;index;uniqueIndex:idx_host_account_pair" json:"account_id"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// HostAccountView 是主机响应中暴露的绑定账号摘要，不包含密码或私钥。
+type HostAccountView struct {
+	AccountID uint   `json:"account_id"`
+	Name      string `json:"name"`
+	Username  string `json:"username"`
+	AuthType  string `json:"auth_type"`
+	IsDefault bool   `json:"is_default"`
 }
 
 // HostGroup 主机分组。主机通过 group_name 关联分组名；分组可独立存在（允许暂时没有主机），
