@@ -28,7 +28,7 @@ func Init(cfg *config.Config) (*gorm.DB, error) {
 		sqlDB.SetMaxOpenConns(1)
 	}
 
-	if err := db.AutoMigrate(&model.User{}, &model.UserGroup{}, &model.UserGroupMember{}, &model.AssetAccount{}, &model.Host{}, &model.HostGroup{}, &model.JumpRoute{}, &model.Execution{}, &model.CronTask{}, &model.DeployTemplate{}, &model.DeployTemplateFile{}, &model.DeployRun{}, &model.TerminalSession{}, &model.RdpVideoChunk{}, &model.SystemSetting{}, &model.Plugin{}, &model.PluginRun{}, &model.AuditLog{}); err != nil {
+	if err := db.AutoMigrate(&model.User{}, &model.UserGroup{}, &model.UserGroupMember{}, &model.HostGrant{}, &model.AssetAccount{}, &model.Host{}, &model.HostGroup{}, &model.JumpRoute{}, &model.Execution{}, &model.CronTask{}, &model.DeployTemplate{}, &model.DeployTemplateFile{}, &model.DeployRun{}, &model.TerminalSession{}, &model.RdpVideoChunk{}, &model.SystemSetting{}, &model.Plugin{}, &model.PluginRun{}, &model.AuditLog{}); err != nil {
 		return nil, err
 	}
 	if err := normalizeHostProtocols(db); err != nil {

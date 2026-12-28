@@ -130,6 +130,15 @@ func NewRouter(cfg *config.Config, db *gorm.DB, execSvc *service.ExecService, de
 			userGroups.DELETE("/:id", h.deleteUserGroup)
 		}
 
+		hostGrants := api.Group("/host-grants")
+		hostGrants.Use(middleware.RequireRole(model.RoleAdmin))
+		{
+			hostGrants.GET("", h.listHostGrants)
+			hostGrants.POST("", h.createHostGrant)
+			hostGrants.PUT("/:id", h.updateHostGrant)
+			hostGrants.DELETE("/:id", h.deleteHostGrant)
+		}
+
 		settings := api.Group("")
 		settings.Use(middleware.RequireRole(model.RoleAdmin))
 		{

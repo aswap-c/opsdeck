@@ -15,6 +15,7 @@ func TestAssetAccountsAPI(t *testing.T) {
 	env := newRDPTestEnv(t)
 	opToken, _, _ := auth.GenerateToken(env.cfg.JWTSecret, &model.User{ID: 2, Username: "op", Role: model.RoleOperator})
 	viewerToken, _, _ := auth.GenerateToken(env.cfg.JWTSecret, &model.User{ID: 3, Username: "viewer", Role: model.RoleViewer})
+	grantTestGroupAll(t, env, 2, "默认分组")
 
 	// 只读角色可查看，不能创建
 	status, _ := env.do(t, http.MethodGet, "/api/accounts", viewerToken, nil)

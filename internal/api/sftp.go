@@ -29,6 +29,9 @@ func (h *handler) loadSFTPHost(c *gin.Context, rawID string) (*model.Host, bool)
 		fail(c, http.StatusNotFound, "主机不存在")
 		return nil, false
 	}
+	if !h.requireHostAction(c, &host, model.HostActionConnect) {
+		return nil, false
+	}
 	return &host, true
 }
 

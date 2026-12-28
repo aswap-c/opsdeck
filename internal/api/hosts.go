@@ -106,6 +106,22 @@ func (h *handler) listHosts(c *gin.Context) {
 	if g := strings.TrimSpace(c.Query("group")); g != "" {
 		q = q.Where("group_name = ?", g)
 	}
+	allowed, _, full, err := h.hostGrantScope(c, model.HostActionList)
+	if err != nil {
+		fail(c, http.StatusInternalServerError, "校验主机权限失败")
+		return
+	}
+	if !full {
+		ids := make([]uint, 0, len(allowed))
+		for id := range allowed {
+			ids = append(ids, id)
+		}
+		if len(ids) == 0 {
+			c.JSON(http.StatusOK, gin.H{"items": []model.Host{}, "total": 0})
+			return
+		}
+		q = q.Where("id IN ?", ids)
+	}
 
 	var hosts []model.Host
 	if err := q.Order("id DESC").Find(&hosts).Error; err != nil {
@@ -132,6 +148,9 @@ func (h *handler) getHost(c *gin.Context) {
 		fail(c, http.StatusNotFound, "主机不存在")
 		return
 	}
+	if !h.requireHostAction(c, &host, model.HostActionView) {
+		return
+	}
 	one := []model.Host{host}
 	service.FillHostAccounts(h.db, one)
 	h.fillJumpInfo(one)
@@ -147,6 +166,9 @@ func (h *handler) createHost(c *gin.Context) {
 	}
 	if err := normalizeHostReq(&req); err != nil {
 		fail(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	if !h.requireGroupAction(c, req.GroupName, model.HostActionCreate) {
 		return
 	}
 	account, err := h.resolveHostAccount(&req)
@@ -225,6 +247,9 @@ func (h *handler) updateHost(c *gin.Context) {
 		fail(c, http.StatusNotFound, "主机不存在")
 		return
 	}
+	if !h.requireHostAction(c, &host, model.HostActionUpdate) {
+		return
+	}
 	var req hostReq
 	if err := c.ShouldBindJSON(&req); err != nil {
 		fail(c, http.StatusBadRequest, "请求参数格式错误")
@@ -232,6 +257,9 @@ func (h *handler) updateHost(c *gin.Context) {
 	}
 	if err := normalizeHostReq(&req); err != nil {
 		fail(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	if req.GroupName != host.GroupName && !h.requireGroupAction(c, req.GroupName, model.HostActionCreate) {
 		return
 	}
 	account, err := h.resolveHostAccount(&req)
@@ -319,6 +347,9 @@ func (h *handler) deleteHost(c *gin.Context) {
 		fail(c, http.StatusNotFound, "主机不存在")
 		return
 	}
+	if !h.requireHostAction(c, &host, model.HostActionDelete) {
+		return
+	}
 	var routeRefs int64
 	h.db.Model(&model.JumpRoute{}).Where("jump_host_id = ?", host.ID).Count(&routeRefs)
 	if routeRefs > 0 {
@@ -330,6 +361,7 @@ func (h *handler) deleteHost(c *gin.Context) {
 		fail(c, http.StatusInternalServerError, "删除主机失败")
 		return
 	}
+	_ = h.db.Where("target_type = ? AND target_id = ?", "host", host.ID).Delete(&model.HostGrant{}).Error
 	writeAudit(c, h.db, "删除主机", host.Name+" ("+host.IP+")", "分组："+host.GroupName)
 	c.JSON(http.StatusOK, gin.H{"message": "主机已删除"})
 }
@@ -343,6 +375,9 @@ func (h *handler) testHost(c *gin.Context) {
 	var host model.Host
 	if err := h.db.First(&host, id).Error; err != nil {
 		fail(c, http.StatusNotFound, "主机不存在")
+		return
+	}
+	if !h.requireHostAction(c, &host, model.HostActionConnect) {
 		return
 	}
 
@@ -597,6 +632,9 @@ func (h *handler) rdpCredentials(c *gin.Context) {
 	var host model.Host
 	if err := h.db.First(&host, id).Error; err != nil {
 		fail(c, http.StatusNotFound, "主机不存在")
+		return
+	}
+	if !h.requireHostAction(c, &host, model.HostActionConnect) {
 		return
 	}
 	if host.Protocol != model.ProtocolRDP {

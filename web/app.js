@@ -425,7 +425,8 @@
       { key: 'audits', label: '审计日志', icon: 'list' },
       { key: 'users-dir', label: '用户管理', icon: 'users', adminOnly: true, children: [
         { key: 'users', label: '用户' },
-        { key: 'user-groups', label: '用户组' }
+        { key: 'user-groups', label: '用户组' },
+        { key: 'host-grants', label: '主机授权' }
       ] },
       { key: 'settings', label: '系统设置', icon: 'settings', adminOnly: true }
     ] }
@@ -4886,6 +4887,8 @@
 
   let userCache = [];
   let userGroupCache = [];
+  let hostGrantCache = [];
+  let hostGrantDirectory = { userGroups: [], hosts: [], groups: [] };
 
   async function renderUsers(root) {
     const results = await Promise.all([api('/users'), api('/user-groups')]);
@@ -5105,6 +5108,186 @@
         await refreshContent();
       }
     });
+  }
+
+  const HOST_GRANT_ACTIONS = [
+    { key: 'view', label: '查看' },
+    { key: 'list', label: '列表' },
+    { key: 'create', label: '创建' },
+    { key: 'update', label: '修改' },
+    { key: 'delete', label: '删除' },
+    { key: 'connect', label: '连接' },
+    { key: 'execute', label: '执行' }
+  ];
+
+  function hostGrantTimeValue(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  }
+
+  function hostGrantActionTags(names) {
+    const labels = {};
+    HOST_GRANT_ACTIONS.forEach(function (action) { labels[action.key] = action.label; });
+    const list = Array.isArray(names) ? names : [];
+    if (!list.length) return '<span class="muted">—</span>';
+    return list.map(function (name) {
+      return '<span class="tag tag-plain">' + esc(labels[name] || name) + '</span>';
+    }).join(' ');
+  }
+
+  function hostGrantTargetOptions(type, selectedId) {
+    const list = type === 'group' ? hostGrantDirectory.groups : hostGrantDirectory.hosts;
+    if (!list.length) return '<option value="">暂无可选' + (type === 'group' ? '主机分组' : '主机') + '</option>';
+    return list.map(function (item) {
+      const label = type === 'group' ? item.name : (item.name + ' · ' + item.ip);
+      return '<option value="' + item.id + '"' + (Number(selectedId) === Number(item.id) ? ' selected' : '') + '>' + esc(label) + '</option>';
+    }).join('');
+  }
+
+  function openHostGrantModal(grant) {
+    const isEdit = !!grant;
+    const selectedActions = grant && grant.action_names ? grant.action_names : ['view', 'list'];
+    const targetType = grant ? grant.target_type : 'group';
+    const body =
+      '<form id="host-grant-form" class="form-grid" autocomplete="off">' +
+        '<div class="field"><label class="required">用户组</label><select class="input" name="user_group_id" required>' +
+          (hostGrantDirectory.userGroups.length
+            ? hostGrantDirectory.userGroups.map(function (group) {
+                return '<option value="' + group.id + '"' + (grant && grant.user_group_id === group.id ? ' selected' : '') + '>' + esc(group.name) + '（' + group.member_count + ' 人）</option>';
+              }).join('')
+            : '<option value="">暂无用户组，请先在用户组页面创建</option>') +
+        '</select></div>' +
+        '<div class="field"><label class="required">主机范围</label><select class="input" name="target_type" id="host-grant-target-type">' +
+          '<option value="group"' + (targetType === 'group' ? ' selected' : '') + '>主机分组（含子分组）</option>' +
+          '<option value="host"' + (targetType === 'host' ? ' selected' : '') + '>单台主机</option>' +
+        '</select></div>' +
+        '<div class="field full"><label class="required">目标资源</label><select class="input" name="target_id" id="host-grant-target" required>' +
+          hostGrantTargetOptions(targetType, grant ? grant.target_id : 0) +
+        '</select></div>' +
+        '<div class="field full"><label class="required">授权操作</label><div style="display:flex;gap:7px 18px;flex-wrap:wrap">' +
+          HOST_GRANT_ACTIONS.map(function (action) {
+            return '<label class="check-line"><input type="checkbox" name="host_actions" value="' + action.key + '"' + (selectedActions.indexOf(action.key) >= 0 ? ' checked' : '') + '> ' + esc(action.label) + '</label>';
+          }).join('') +
+        '</div><div class="hint">查看 = 主机详情；列表 = 在主机列表和分组统计中可见；连接 = Web 终端 / RDP / SFTP；执行 = 批量执行 / 部署 / 定时任务 / 远程插件。</div></div>' +
+        '<div class="field"><label>到期时间</label><input class="input" type="datetime-local" name="expires_at" value="' + esc(hostGrantTimeValue(grant ? grant.expires_at : '')) + '"><div class="hint">留空表示永久有效</div></div>' +
+        '<div class="field"><label>状态</label><label class="check-line" style="min-height:36px"><input type="checkbox" name="enabled"' + (!grant || grant.enabled ? ' checked' : '') + '> 启用此授权</label></div>' +
+        '<div class="field full"><label>备注</label><textarea class="input" name="remark" rows="2" maxlength="255" placeholder="例如：日常运维，按主机分组授权">' + esc(grant ? grant.remark : '') + '</textarea></div>' +
+      '</form>';
+    const modal = openModal({
+      title: isEdit ? '编辑主机授权' : '新增主机授权',
+      body: body,
+      okText: isEdit ? '保存修改' : '创建授权',
+      onOk: async function () {
+        const form = $('#host-grant-form');
+        if (!form) return false;
+        const fd = new FormData(form);
+        const actions = fd.getAll('host_actions').map(String).filter(Boolean);
+        if (!actions.length) { toast('至少选择一项授权操作', 'error'); return false; }
+        const userId = Number(fd.get('user_group_id') || 0);
+        const targetId = Number(fd.get('target_id') || 0);
+        if (!userId || !targetId) { toast('请选择用户组和目标资源', 'error'); return false; }
+        const expiresRaw = String(fd.get('expires_at') || '').trim();
+        let expiresAt = '';
+        if (expiresRaw) {
+          const date = new Date(expiresRaw);
+          if (isNaN(date.getTime())) { toast('到期时间格式无效', 'error'); return false; }
+          expiresAt = date.toISOString();
+        }
+        const payload = {
+          user_group_id: userId,
+          target_type: String(fd.get('target_type') || 'group'),
+          target_id: targetId,
+          actions: actions,
+          enabled: fd.get('enabled') === 'on',
+          expires_at: expiresAt,
+          remark: String(fd.get('remark') || '').trim()
+        };
+        if (isEdit) {
+          await api('/host-grants/' + grant.id, { method: 'PUT', body: payload });
+          toast('主机授权已更新');
+        } else {
+          await api('/host-grants', { method: 'POST', body: payload });
+          toast('主机授权已创建');
+        }
+        await refreshContent();
+      }
+    });
+    const typeSelect = modal.el.querySelector('#host-grant-target-type');
+    const targetSelect = modal.el.querySelector('#host-grant-target');
+    if (typeSelect && targetSelect) {
+      typeSelect.addEventListener('change', function () {
+        targetSelect.innerHTML = hostGrantTargetOptions(typeSelect.value, 0);
+      });
+    }
+  }
+
+  async function renderHostGrants(root) {
+    const results = await Promise.all([api('/host-grants'), api('/user-groups'), api('/hosts'), api('/groups')]);
+    const grants = results[0].items || [];
+    const userGroups = results[1].items || [];
+    const hosts = results[2].items || [];
+    const groups = results[3].items || [];
+    hostGrantCache = grants;
+    hostGrantDirectory = { userGroups: userGroups, hosts: hosts, groups: groups };
+    const rows = grants.map(function (grant) {
+      const status = !grant.enabled
+        ? '<span class="tag tag-plain">已停用</span>'
+        : (grant.expires_at && new Date(grant.expires_at).getTime() <= Date.now() ? '<span class="tag tag-red">已过期</span>' : '<span class="tag tag-green">生效中</span>');
+      const targetTag = grant.target_type === 'group' ? '主机组' : '主机';
+      return '<tr>' +
+        '<td class="cell-strong">' + esc(grant.group_name || '用户组已删除') + '</td>' +
+        '<td><span class="tag tag-plain">' + targetTag + '</span> ' + esc(grant.target_name || '已删除的资源') + '</td>' +
+        '<td>' + hostGrantActionTags(grant.action_names) + '</td>' +
+        '<td class="muted nowrap">' + (grant.expires_at ? esc(fmtTime(grant.expires_at)) : '永不过期') + '</td>' +
+        '<td>' + status + '</td>' +
+        '<td class="right nowrap"><div class="row-actions">' +
+          '<button class="icon-btn" data-edit-hg="' + grant.id + '" title="编辑">' + I.edit + '</button>' +
+          '<button class="icon-btn danger" data-del-hg="' + grant.id + '" title="删除">' + I.trash + '</button>' +
+        '</div></td>' +
+      '</tr>';
+    }).join('');
+    root.innerHTML =
+      '<div class="notice" style="margin-bottom:12px">' +
+        '主机授权按用户组生效：用户组 → 主机/主机分组 → 操作。管理员不受限制；普通用户默认没有主机权限。' +
+        (userGroups.length ? '' : ' <strong>当前还没有用户组，请先在「用户管理 → 用户组」中创建。</strong>') +
+      '</div>' +
+      '<div class="toolbar">' +
+        '<span class="muted">共 ' + grants.length + ' 条主机授权规则</span>' +
+        '<div class="spacer"></div>' +
+        '<button class="btn primary" id="btn-add-host-grant"' + (userGroups.length && (hosts.length || groups.length) ? '' : ' disabled') + '>' + I.plus + '新增授权</button>' +
+      '</div>' +
+      '<div class="card" id="host-grants-card"><div class="table-wrap"><table>' +
+        '<thead><tr><th>用户组</th><th>资源范围</th><th>授权操作</th><th>有效期</th><th>状态</th><th class="right">操作</th></tr></thead>' +
+        '<tbody>' + (rows || '<tr><td colspan="6"><div class="muted" style="padding:24px;text-align:center">暂无主机授权规则</div></td></tr>') + '</tbody>' +
+      '</table></div></div>';
+
+    const addBtn = $('#btn-add-host-grant');
+    if (addBtn) addBtn.addEventListener('click', function () { openHostGrantModal(null); });
+    const card = $('#host-grants-card');
+    if (card) {
+      card.addEventListener('click', async function (e) {
+        const edit = e.target.closest('[data-edit-hg]');
+        if (edit) {
+          const grant = hostGrantCache.find(function (item) { return item.id === Number(edit.dataset.editHg); });
+          if (grant) openHostGrantModal(grant);
+          return;
+        }
+        const del = e.target.closest('[data-del-hg]');
+        if (del) {
+          const grant = hostGrantCache.find(function (item) { return item.id === Number(del.dataset.delHg); });
+          if (!grant) return;
+          const ok = await confirmDialog({ title: '删除主机授权', message: '确定删除「' + grant.group_name + ' → ' + grant.target_name + '」这条主机授权吗？' });
+          if (!ok) return;
+          try {
+            await api('/host-grants/' + grant.id, { method: 'DELETE' });
+            toast('主机授权已删除');
+            await refreshContent();
+          } catch (err) { toast(err.message, 'error'); }
+        }
+      });
+    }
   }
 
   /* ============================== 页面：RDP 远程桌面 ============================== */
@@ -7380,6 +7563,7 @@
     audits: { title: '审计日志', sub: '记录登录与关键操作，便于追溯', nav: 'audits', render: renderAudits },
     users: { title: '用户管理', sub: '管理平台用户、用户组与角色', nav: 'users', render: renderUsers, adminOnly: true },
     'user-groups': { title: '用户组', sub: '管理用户组成员关系', nav: 'user-groups', render: renderUsers, adminOnly: true },
+    'host-grants': { title: '主机授权', sub: '按用户组配置主机资产操作权限', nav: 'host-grants', render: renderHostGrants, adminOnly: true },
     settings: { title: '系统设置', sub: '配置平台运行参数', nav: 'settings', render: renderSettings, adminOnly: true }
   };
 

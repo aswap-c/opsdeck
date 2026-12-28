@@ -27,6 +27,9 @@ func (h *handler) runExec(c *gin.Context) {
 		fail(c, http.StatusBadRequest, "请求参数格式错误")
 		return
 	}
+	if !h.requireHostIDsAction(c, req.HostIDs, model.HostActionExecute) {
+		return
+	}
 	ex, err := h.exec.Start(req.HostIDs, req.Command, ctxUsername(c), "manual", nil)
 	if err != nil {
 		fail(c, http.StatusBadRequest, err.Error())

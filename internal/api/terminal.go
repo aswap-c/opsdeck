@@ -58,6 +58,9 @@ func (h *handler) terminal(c *gin.Context) {
 		fail(c, http.StatusNotFound, "主机不存在")
 		return
 	}
+	if !h.requireHostAction(c, &host, model.HostActionConnect) {
+		return
+	}
 	if err := h.dialer.ResolveCredentials(&host); err != nil {
 		fail(c, http.StatusBadRequest, err.Error())
 		return
