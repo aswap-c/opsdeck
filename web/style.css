@@ -1536,3 +1536,13 @@ textarea.deploy-step-textarea:focus { border: none; box-shadow: none; }
   .plugin-toolbar { align-items: flex-start; }
   .plugin-card-admin { flex-direction: column; }
 }
+
+/* 用户管理：用户 / 用户组 */
+.mgmt-tabs { display: flex; gap: 4px; margin-bottom: 14px; border-bottom: 1px solid var(--border); }
+.mgmt-tab { display: inline-flex; align-items: center; gap: 7px; padding: 8px 14px; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; background: transparent; color: var(--text-3); font: inherit; font-size: 13px; cursor: pointer; }
+.mgmt-tab svg { width: 15px; height: 15px; }
+.mgmt-tab:hover { color: var(--text); }
+.mgmt-tab.active { color: var(--primary); border-bottom-color: var(--primary); font-weight: 600; }
+.mgmt-tab-count { min-width: 20px; padding: 1px 6px; border-radius: 999px; background: #eef2f8; color: var(--text-3); font-size: 11px; font-weight: 600; text-align: center; }
+.mgmt-tab.active .mgmt-tab-count { background: var(--primary-soft); color: var(--primary); }
+#mgmt-users-panel[hidden], #mgmt-groups-panel[hidden] { display: none !important; }

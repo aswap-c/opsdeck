@@ -73,6 +73,22 @@ type User struct {
 	UpdatedAt   time.Time `json:"updated_at"`
 }
 
+// UserGroup 用户组，用于后续按组分配权限；成员关系支持一个用户加入多个组。
+type UserGroup struct {
+	ID          uint      `gorm:"primaryKey" json:"id"`
+	Name        string    `gorm:"uniqueIndex;size:64;not null" json:"name"`
+	Description string    `gorm:"size:255" json:"description"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+type UserGroupMember struct {
+	ID        uint      `gorm:"primaryKey" json:"id"`
+	GroupID   uint      `gorm:"not null;index;uniqueIndex:idx_user_group_member_pair" json:"group_id"`
+	UserID    uint      `gorm:"not null;index;uniqueIndex:idx_user_group_member_pair" json:"user_id"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
 // AssetAccount 可复用的资产登录账号（登录用户 + 密码/私钥），可被多台主机引用。
 // 凭据使用 AES-GCM 加密后落库；主机绑定账号后连接时以账号中的凭据为准。
 type AssetAccount struct {

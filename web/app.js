@@ -4868,19 +4868,34 @@
   /* ============================== 页面：用户管理 ============================== */
 
   let userCache = [];
+  let userGroupCache = [];
+  let userMgmtTab = 'users';
 
   async function renderUsers(root) {
-    const res = await api('/users');
-    const users = res.items || [];
+    const results = await Promise.all([api('/users'), api('/user-groups')]);
+    const users = results[0].items || [];
+    const groups = results[1].items || [];
     userCache = users;
+    userGroupCache = groups;
     const selfId = state.user.id;
+    const tab = userMgmtTab === 'groups' ? 'groups' : 'users';
+    const groupNamesByUser = {};
+    groups.forEach(function (group) {
+      (group.member_ids || []).forEach(function (uid) {
+        (groupNamesByUser[uid] = groupNamesByUser[uid] || []).push(group.name);
+      });
+    });
 
-    const rows = users.map(function (u) {
+    const userRows = users.map(function (u) {
       const name = u.display_name || u.username;
       const initial = String(name).trim().charAt(0).toUpperCase() || 'U';
+      const groupTags = (groupNamesByUser[u.id] || []).map(function (groupName) {
+        return '<span class="tag tag-plain">' + esc(groupName) + '</span>';
+      }).join(' ') || '<span class="muted">—</span>';
       return '<tr>' +
         '<td><div class="user-cell"><div class="avatar sm">' + esc(initial) + '</div><div><div class="cell-strong">' + esc(u.username) + '</div><div class="cell-sub">' + esc(name) + '</div></div></div></td>' +
         '<td><span class="tag ' + (u.role === 'admin' ? 'tag-indigo' : u.role === 'operator' ? 'tag-green' : 'tag-plain') + '">' + esc(ROLE_LABELS[u.role] || u.role) + '</span></td>' +
+        '<td>' + groupTags + '</td>' +
         '<td class="muted nowrap">' + esc(fmtTime(u.created_at)) + '</td>' +
         '<td class="right nowrap"><div class="row-actions">' +
           '<button class="icon-btn" data-edit-user="' + u.id + '" title="编辑">' + I.edit + '</button>' +
@@ -4889,21 +4904,62 @@
       '</tr>';
     }).join('');
 
+    const groupRows = groups.map(function (group) {
+      const memberTags = (group.members || []).map(function (member) {
+        return '<span class="tag tag-plain">' + esc(member.username) + '</span>';
+      }).join(' ') || '<span class="muted">暂无成员</span>';
+      return '<tr>' +
+        '<td><div class="cell-strong">' + esc(group.name) + '</div><div class="cell-sub">' + esc(group.description || '—') + '</div></td>' +
+        '<td>' + memberTags + '</td>' +
+        '<td class="muted nowrap">' + esc(fmtTime(group.created_at)) + '</td>' +
+        '<td class="right nowrap"><div class="row-actions">' +
+          '<button class="icon-btn" data-edit-group="' + group.id + '" title="编辑">' + I.edit + '</button>' +
+          '<button class="icon-btn danger" data-del-group-member="' + group.id + '" title="删除">' + I.trash + '</button>' +
+        '</div></td>' +
+      '</tr>';
+    }).join('');
+
     root.innerHTML =
-      '<div class="toolbar">' +
-        '<span class="muted">共 ' + users.length + ' 个账号</span>' +
-        '<div class="spacer"></div>' +
-        '<button class="btn primary" id="btn-add-user">' + I.plus + '新增用户</button>' +
+      '<div class="mgmt-tabs">' +
+        '<button type="button" class="mgmt-tab' + (tab === 'users' ? ' active' : '') + '" data-mgmt-tab="users">' + I.users + '用户 <span class="mgmt-tab-count">' + users.length + '</span></button>' +
+        '<button type="button" class="mgmt-tab' + (tab === 'groups' ? ' active' : '') + '" data-mgmt-tab="groups">' + I.users + '用户组 <span class="mgmt-tab-count">' + groups.length + '</span></button>' +
       '</div>' +
-      '<div class="card">' +
-        '<div class="table-wrap"><table><thead><tr><th>用户</th><th>角色</th><th>创建时间</th><th class="right">操作</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+      '<div id="mgmt-users-panel"' + (tab === 'users' ? '' : ' hidden') + '>' +
+        '<div class="toolbar">' +
+          '<span class="muted">共 ' + users.length + ' 个用户</span>' +
+          '<div class="spacer"></div>' +
+          '<button class="btn primary" id="btn-add-user">' + I.plus + '新增用户</button>' +
+        '</div>' +
+        '<div class="card" id="mgmt-users-card">' +
+          '<div class="table-wrap"><table><thead><tr><th>用户</th><th>角色</th><th>用户组</th><th>创建时间</th><th class="right">操作</th></tr></thead><tbody>' + (userRows || '<tr><td colspan="5"><div class="muted" style="padding:20px;text-align:center">暂无用户</div></td></tr>') + '</tbody></table></div>' +
+        '</div>' +
+      '</div>' +
+      '<div id="mgmt-groups-panel"' + (tab === 'groups' ? '' : ' hidden') + '>' +
+        '<div class="toolbar">' +
+          '<span class="muted">共 ' + groups.length + ' 个用户组</span>' +
+          '<div class="spacer"></div>' +
+          '<button class="btn primary" id="btn-add-group">' + I.plus + '新增用户组</button>' +
+        '</div>' +
+        '<div class="card" id="mgmt-groups-card">' +
+          '<div class="table-wrap"><table><thead><tr><th>用户组</th><th>成员</th><th>创建时间</th><th class="right">操作</th></tr></thead><tbody>' +
+            (groupRows || '<tr><td colspan="4"><div class="muted" style="padding:20px;text-align:center">暂无用户组</div></td></tr>') +
+          '</tbody></table></div>' +
+          '<div class="card-foot-note">用户组用于后续按组分配权限；一个用户可加入多个用户组。</div>' +
+        '</div>' +
       '</div>';
 
-    $('#btn-add-user').addEventListener('click', function () { openUserModal(null); });
+    $$('.mgmt-tab', root).forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        userMgmtTab = btn.dataset.mgmtTab === 'groups' ? 'groups' : 'users';
+        renderUsers(root);
+      });
+    });
 
-    const card = root.querySelector('.card');
-    if (card) {
-      card.addEventListener('click', async function (e) {
+    const addUserBtn = $('#btn-add-user');
+    if (addUserBtn) addUserBtn.addEventListener('click', function () { openUserModal(null); });
+    const usersCard = $('#mgmt-users-card');
+    if (usersCard) {
+      usersCard.addEventListener('click', async function (e) {
         const edit = e.target.closest('[data-edit-user]');
         if (edit) {
           const user = userCache.find(function (u) { return u.id === Number(edit.dataset.editUser); });
@@ -4920,6 +4976,32 @@
           try {
             await api('/users/' + id, { method: 'DELETE' });
             toast('用户已删除');
+            refreshContent();
+          } catch (err) { toast(err.message, 'error'); }
+        }
+      });
+    }
+
+    const addGroupBtn = $('#btn-add-group');
+    if (addGroupBtn) addGroupBtn.addEventListener('click', function () { openUserGroupModal(null); });
+    const groupsCard = $('#mgmt-groups-card');
+    if (groupsCard) {
+      groupsCard.addEventListener('click', async function (e) {
+        const edit = e.target.closest('[data-edit-group]');
+        if (edit) {
+          const group = userGroupCache.find(function (group) { return group.id === Number(edit.dataset.editGroup); });
+          if (group) openUserGroupModal(group);
+          return;
+        }
+        const del = e.target.closest('[data-del-group-member]');
+        if (del) {
+          const group = userGroupCache.find(function (group) { return group.id === Number(del.dataset.delGroupMember); });
+          if (!group) return;
+          const ok = await confirmDialog({ title: '删除用户组', message: '确定删除用户组「' + group.name + '」吗？成员关系会一起删除。' });
+          if (!ok) return;
+          try {
+            await api('/user-groups/' + group.id, { method: 'DELETE' });
+            toast('用户组已删除');
             refreshContent();
           } catch (err) { toast(err.message, 'error'); }
         }
@@ -4975,6 +5057,47 @@
           } catch (e) { /* ignore */ }
         }
         refreshContent();
+      }
+    });
+  }
+
+  function openUserGroupModal(group) {
+    const isEdit = !!group;
+    const selected = {};
+    (group && group.member_ids || []).forEach(function (id) { selected[Number(id)] = true; });
+    const memberBoxes = userCache.length
+      ? userCache.map(function (user) {
+          return '<label class="check-line"><input type="checkbox" name="member_ids" value="' + user.id + '"' + (selected[Number(user.id)] ? ' checked' : '') + '> ' +
+            esc(user.username) + '<span class="muted">' + (user.display_name && user.display_name !== user.username ? ' · ' + esc(user.display_name) : '') + ' · ' + esc(ROLE_LABELS[user.role] || user.role) + '</span></label>';
+        }).join('')
+      : '<span class="muted">暂无用户，请先新增用户</span>';
+    const body =
+      '<form id="user-group-form" class="form-grid" autocomplete="off">' +
+        '<div class="field full"><label class="required">用户组名称</label><input class="input" name="name" required maxlength="64" value="' + esc(group ? group.name : '') + '" placeholder="例如 运维组"></div>' +
+        '<div class="field full"><label>描述</label><textarea class="input" name="description" rows="2" maxlength="255" placeholder="例如 负责主机资产和日常运维">' + esc(group ? group.description : '') + '</textarea></div>' +
+        '<div class="field full"><label>成员</label><div style="display:flex;flex-direction:column;gap:8px">' + memberBoxes + '</div><div class="hint">一个用户可以加入多个用户组。</div></div>' +
+      '</form>';
+
+    openModal({
+      title: isEdit ? '编辑用户组' : '新增用户组',
+      body: body,
+      okText: isEdit ? '保存修改' : '创建用户组',
+      onOk: async function () {
+        const form = $('#user-group-form');
+        if (!form) return false;
+        const fd = new FormData(form);
+        const name = String(fd.get('name') || '').trim();
+        if (!name) { toast('请填写用户组名称', 'error'); return false; }
+        const userIds = fd.getAll('member_ids').map(function (id) { return Number(id); }).filter(Boolean);
+        const payload = { name: name, description: String(fd.get('description') || '').trim(), user_ids: userIds };
+        if (isEdit) {
+          await api('/user-groups/' + group.id, { method: 'PUT', body: payload });
+          toast('用户组已更新');
+        } else {
+          await api('/user-groups', { method: 'POST', body: payload });
+          toast('用户组已创建');
+        }
+        await refreshContent();
       }
     });
   }
@@ -7250,7 +7373,7 @@
     plugins: { title: '插件中心', sub: '安装、升级、启停与卸载插件；插件功能入口按插件名显示在左侧独立目录', nav: 'plugins', render: renderPlugins },
     records: { title: '操作记录', sub: '记录 Web 终端命令与返回内容、RDP 远程桌面会话与画面录像', nav: 'records', render: renderRecords },
     audits: { title: '审计日志', sub: '记录登录与关键操作，便于追溯', nav: 'audits', render: renderAudits },
-    users: { title: '用户管理', sub: '管理平台账号与角色权限', nav: 'users', render: renderUsers, adminOnly: true },
+    users: { title: '用户管理', sub: '管理平台用户、用户组与角色', nav: 'users', render: renderUsers, adminOnly: true },
     settings: { title: '系统设置', sub: '配置平台运行参数', nav: 'settings', render: renderSettings, adminOnly: true }
   };
 

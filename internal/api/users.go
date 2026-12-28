@@ -193,6 +193,7 @@ func (h *handler) deleteUser(c *gin.Context) {
 		fail(c, http.StatusInternalServerError, "删除用户失败")
 		return
 	}
+	_ = h.db.Where("user_id = ?", user.ID).Delete(&model.UserGroupMember{}).Error
 	writeAudit(c, h.db, "删除用户", user.Username, "角色："+user.Role)
 	c.JSON(http.StatusOK, gin.H{"message": "用户已删除"})
 }
