@@ -423,7 +423,10 @@
       { key: 'plugins', label: '插件中心', icon: 'puzzle' },
       { key: 'records', label: '操作记录', icon: 'history' },
       { key: 'audits', label: '审计日志', icon: 'list' },
-      { key: 'users', label: '用户管理', icon: 'users', adminOnly: true },
+      { key: 'users-dir', label: '用户管理', icon: 'users', adminOnly: true, children: [
+        { key: 'users', label: '用户' },
+        { key: 'user-groups', label: '用户组' }
+      ] },
       { key: 'settings', label: '系统设置', icon: 'settings', adminOnly: true }
     ] }
   ];
@@ -478,6 +481,20 @@
             ? '<span class="nav-session-badge" data-nav-badge="' + it.key + '" hidden></span>'
             : '';
           const icon = I[it.icon] || I.puzzle;
+          if (it.children && it.children.length) {
+            const children = it.children.filter(function (child) {
+              if (child.adminOnly && !isAdmin()) return false;
+              if (child.writeOnly && !canWrite()) return false;
+              return true;
+            });
+            if (!children.length) return '';
+            return '<details class="nav-dir" open><summary class="nav-dir-head">' + icon +
+              '<span>' + esc(it.label) + '</span><span class="nav-dir-arrow">▾</span></summary>' +
+              '<div class="nav-sub">' + children.map(function (child) {
+                return '<a class="nav-item nav-sub-item" data-nav="' + esc(child.key) + '" href="' + esc(child.href || ('#/' + child.key)) + '">' +
+                  '<span class="nav-sub-dot"></span><span>' + esc(child.label) + '</span></a>';
+              }).join('') + '</div></details>';
+          }
           return '<a class="nav-item" data-nav="' + esc(it.key) + '" href="' + esc(it.href || ('#/' + it.key)) + '">' + icon + '<span>' + esc(it.label) + '</span>' + badge + '</a>';
         }).join('') + '</div>';
     }).join('');
@@ -4869,7 +4886,6 @@
 
   let userCache = [];
   let userGroupCache = [];
-  let userMgmtTab = 'users';
 
   async function renderUsers(root) {
     const results = await Promise.all([api('/users'), api('/user-groups')]);
@@ -4878,7 +4894,7 @@
     userCache = users;
     userGroupCache = groups;
     const selfId = state.user.id;
-    const tab = userMgmtTab === 'groups' ? 'groups' : 'users';
+    const tab = currentPage === 'user-groups' ? 'groups' : 'users';
     const groupNamesByUser = {};
     groups.forEach(function (group) {
       (group.member_ids || []).forEach(function (uid) {
@@ -4920,10 +4936,6 @@
     }).join('');
 
     root.innerHTML =
-      '<div class="mgmt-tabs">' +
-        '<button type="button" class="mgmt-tab' + (tab === 'users' ? ' active' : '') + '" data-mgmt-tab="users">' + I.users + '用户 <span class="mgmt-tab-count">' + users.length + '</span></button>' +
-        '<button type="button" class="mgmt-tab' + (tab === 'groups' ? ' active' : '') + '" data-mgmt-tab="groups">' + I.users + '用户组 <span class="mgmt-tab-count">' + groups.length + '</span></button>' +
-      '</div>' +
       '<div id="mgmt-users-panel"' + (tab === 'users' ? '' : ' hidden') + '>' +
         '<div class="toolbar">' +
           '<span class="muted">共 ' + users.length + ' 个用户</span>' +
@@ -4947,13 +4959,6 @@
           '<div class="card-foot-note">用户组用于后续按组分配权限；一个用户可加入多个用户组。</div>' +
         '</div>' +
       '</div>';
-
-    $$('.mgmt-tab', root).forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        userMgmtTab = btn.dataset.mgmtTab === 'groups' ? 'groups' : 'users';
-        renderUsers(root);
-      });
-    });
 
     const addUserBtn = $('#btn-add-user');
     if (addUserBtn) addUserBtn.addEventListener('click', function () { openUserModal(null); });
@@ -7374,6 +7379,7 @@
     records: { title: '操作记录', sub: '记录 Web 终端命令与返回内容、RDP 远程桌面会话与画面录像', nav: 'records', render: renderRecords },
     audits: { title: '审计日志', sub: '记录登录与关键操作，便于追溯', nav: 'audits', render: renderAudits },
     users: { title: '用户管理', sub: '管理平台用户、用户组与角色', nav: 'users', render: renderUsers, adminOnly: true },
+    'user-groups': { title: '用户组', sub: '管理用户组成员关系', nav: 'user-groups', render: renderUsers, adminOnly: true },
     settings: { title: '系统设置', sub: '配置平台运行参数', nav: 'settings', render: renderSettings, adminOnly: true }
   };
 

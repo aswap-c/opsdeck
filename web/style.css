@@ -1546,3 +1546,18 @@ textarea.deploy-step-textarea:focus { border: none; box-shadow: none; }
 .mgmt-tab-count { min-width: 20px; padding: 1px 6px; border-radius: 999px; background: #eef2f8; color: var(--text-3); font-size: 11px; font-weight: 600; text-align: center; }
 .mgmt-tab.active .mgmt-tab-count { background: var(--primary-soft); color: var(--primary); }
 #mgmt-users-panel[hidden], #mgmt-groups-panel[hidden] { display: none !important; }
+
+/* 侧栏目录：用户管理 / 用户 / 用户组 */
+.nav-dir { margin: 0 0 2px; }
+.nav-dir > summary { list-style: none; cursor: pointer; }
+.nav-dir > summary::-webkit-details-marker { display: none; }
+.nav-dir-head { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 8px; color: #a7b3cd; font-size: 13.5px; font-weight: 500; transition: background .15s ease, color .15s ease; }
+.nav-dir-head:hover { background: rgba(255, 255, 255, .06); color: #fff; }
+.nav-dir-head > svg { width: 17px; height: 17px; flex: 0 0 17px; }
+.nav-dir-arrow { margin-left: auto; font-size: 11px; line-height: 1; opacity: .65; transition: transform .15s ease; }
+.nav-dir:not([open]) .nav-dir-arrow { transform: rotate(-90deg); }
+.nav-dir:has(.nav-item.active) > .nav-dir-head { color: #fff; }
+.nav-sub { margin: 1px 0 4px 10px; padding-left: 8px; border-left: 1px solid rgba(255, 255, 255, .08); }
+.nav-sub .nav-item { padding: 7px 10px; font-size: 12.8px; }
+.nav-sub .nav-item.active::before { left: 3px; top: 6px; bottom: 6px; }
+.nav-sub-dot { width: 6px; height: 6px; margin-left: 2px; flex: 0 0 6px; border-radius: 50%; background: currentColor; opacity: .55; }
