@@ -17,13 +17,13 @@ import (
 	"opsplatform/web"
 )
 
-func NewRouter(cfg *config.Config, db *gorm.DB, execSvc *service.ExecService, deploySvc *service.DeployService, sched *service.Scheduler) *gin.Engine {
+func NewRouter(cfg *config.Config, db *gorm.DB, execSvc *service.ExecService, scriptSvc *service.ScriptService, sched *service.Scheduler) *gin.Engine {
 	gin.SetMode(gin.ReleaseMode)
 	r := gin.New()
 	r.Use(gin.Recovery())
 
 	dialer := service.NewHostDialer(db, cfg.SecretKey)
-	h := &handler{cfg: cfg, db: db, dialer: dialer, exec: execSvc, deploy: deploySvc, sched: sched, plugin: service.NewPluginService(db, dialer, cfg.PluginDir)}
+	h := &handler{cfg: cfg, db: db, dialer: dialer, exec: execSvc, script: scriptSvc, sched: sched, plugin: service.NewPluginService(db, dialer, cfg.PluginDir)}
 
 	r.GET("/api/health", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"status": "ok", "time": time.Now()})
@@ -50,9 +50,9 @@ func NewRouter(cfg *config.Config, db *gorm.DB, execSvc *service.ExecService, de
 		api.GET("/terminal-sessions", h.listTerminalSessions)
 		api.GET("/terminal-sessions/:id", h.getTerminalSession)
 		api.GET("/rdp-sessions/:id/video", h.getRdpSessionVideo)
-		api.GET("/deploy/templates", h.listDeployTemplates)
-		api.GET("/deploy/runs", h.listDeployRuns)
-		api.GET("/deploy/runs/:id", h.getDeployRun)
+		api.GET("/scripts", h.listScripts)
+		api.GET("/script-runs", h.listScriptRuns)
+		api.GET("/script-runs/:id", h.getScriptRun)
 		api.GET("/plugins", h.listPlugins)
 		api.GET("/plugins/runs", h.listPluginRuns)
 		api.GET("/plugins/runs/:id", h.getPluginRun)
@@ -70,13 +70,11 @@ func NewRouter(cfg *config.Config, db *gorm.DB, execSvc *service.ExecService, de
 			write.GET("/sftp/download", h.sftpDownload)
 			write.POST("/sftp/upload", h.sftpUpload)
 
-			write.POST("/deploy/templates", h.createDeployTemplate)
-			write.PUT("/deploy/templates/:id", h.updateDeployTemplate)
-			write.DELETE("/deploy/templates/:id", h.deleteDeployTemplate)
-			write.POST("/deploy/templates/:id/files", h.uploadDeployTemplateFile)
-			write.DELETE("/deploy/templates/:id/files/:fileId", h.deleteDeployTemplateFile)
-			write.POST("/deploy/runs", h.startDeployRun)
-			write.DELETE("/deploy/runs/:id", h.deleteDeployRun)
+			write.POST("/scripts", h.createScript)
+			write.PUT("/scripts/:id", h.updateScript)
+			write.DELETE("/scripts/:id", h.deleteScript)
+			write.POST("/script-runs", h.startScriptRun)
+			write.DELETE("/script-runs/:id", h.deleteScriptRun)
 			write.POST("/hosts", h.createHost)
 			write.POST("/accounts", h.createAccount)
 			write.PUT("/accounts/:id", h.updateAccount)

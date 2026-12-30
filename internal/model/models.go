@@ -33,33 +33,20 @@ const (
 )
 
 const (
-	DeployPending = "pending"
-	DeployRunning = "running"
-	DeploySuccess = "success"
-	DeployPartial = "partial"
-	DeployFailed  = "failed"
-	DeploySkipped = "skipped"
+	ScriptStatusPending = "pending"
+	ScriptStatusRunning = "running"
+	ScriptStatusSuccess = "success"
+	ScriptStatusPartial = "partial"
+	ScriptStatusFailed  = "failed"
+	ScriptStatusSkipped = "skipped"
 )
 
+// 脚本解释器：auto 时按脚本首行 shebang 识别，未写 shebang 默认使用 bash。
 const (
-	DeployTypeShell   = "shell"
-	DeployTypeCompose = "docker-compose"
-)
-
-// Docker Compose 模板支持的操作。
-const (
-	ComposeActionUp      = "up"       // up -d
-	ComposeActionUpBuild = "up_build" // up -d --build
-	ComposeActionPullUp  = "pull_up"  // pull && up -d
-	ComposeActionUpForce = "up_force" // up -d --force-recreate
-	ComposeActionRestart = "restart"  // restart
-	ComposeActionDown    = "down"     // down
-)
-
-// Compose 模板挂载类型：目录挂载会在部署前创建宿主机目录，文件挂载会把模板文件写入宿主机目标路径。
-const (
-	ComposeMountDir  = "dir"
-	ComposeMountFile = "file"
+	ScriptInterpreterAuto   = "auto"
+	ScriptInterpreterBash   = "bash"
+	ScriptInterpreterSh     = "sh"
+	ScriptInterpreterPython = "python3"
 )
 
 // User 平台登录用户。密码只保存 bcrypt 哈希，不参与 JSON 序列化。
@@ -210,74 +197,32 @@ type CronTask struct {
 	UpdatedAt   time.Time  `json:"updated_at"`
 }
 
-// DeployStep 部署模板中的一个步骤。
-type DeployStep struct {
+// ScriptStep 脚本中的一个步骤。只有一个步骤时即「单段脚本」。
+type ScriptStep struct {
 	Name    string `json:"name"`
-	Command string `json:"command"`
+	Content string `json:"content"`
 }
 
-// ComposeMount 是 Docker Compose 模板的挂载配置。
-// HostPath 支持绝对路径（如 /data/nginx/html）或相对远程工作目录的路径（如 ./html）；
-// 挂载会通过系统生成的 override 文件注入到 Service 对应的 Compose 服务。
-// 文件挂载的 SourceFile 可为空：为空时直接挂载宿主机上已存在的文件，非空时先把对应模板文件写入 HostPath。
-type ComposeMount struct {
-	Kind          string `json:"kind"`
-	Service       string `json:"service"`
-	HostPath      string `json:"host_path"`
-	ContainerPath string `json:"container_path"`
-	ReadOnly      bool   `json:"read_only"`
-	SourceFile    string `json:"source_file,omitempty"`
+// Script 可复用的脚本。StepsJSON 为 []ScriptStep 的 JSON 字符串。
+// Interpreter 为 auto 时按脚本首行 shebang 识别，无 shebang 默认 bash。
+type Script struct {
+	ID          uint         `gorm:"primaryKey" json:"id"`
+	Name        string       `gorm:"uniqueIndex;size:128;not null" json:"name"`
+	Description string       `gorm:"size:255" json:"description"`
+	Interpreter string       `gorm:"size:16;default:auto" json:"interpreter"`
+	WorkDir     string       `gorm:"size:255" json:"work_dir"`
+	StepsJSON   string       `gorm:"column:steps;type:text" json:"-"`
+	Steps       []ScriptStep `gorm:"-" json:"steps"`
+	StepCount   int          `gorm:"-" json:"step_count"`
+	Operator    string       `gorm:"size:64" json:"operator"`
+	CreatedAt   time.Time    `json:"created_at"`
+	UpdatedAt   time.Time    `json:"updated_at"`
 }
 
-// DeployTemplate 一键部署模板。Type 为 shell 或 docker-compose；
-// StepsJSON 为 []DeployStep 的 JSON 字符串（docker-compose 类型为空）。
-// docker-compose 类型使用 ComposeAction（操作）、ComposeProject（-p 项目名，留空默认 opsdeck-<ID>）、
-// ComposeFile（主 Compose 文件名，留空自动识别）与 ComposeExtraArgs（附加到子命令末尾的参数）。
-type DeployTemplate struct {
-	ID                uint             `gorm:"primaryKey" json:"id"`
-	Name              string           `gorm:"uniqueIndex;size:128;not null" json:"name"`
-	Description       string           `gorm:"size:255" json:"description"`
-	Type              string           `gorm:"size:32;default:shell" json:"type"`
-	WorkDir           string           `gorm:"size:255" json:"work_dir"`
-	ComposeAction     string           `gorm:"size:32" json:"compose_action"`
-	ComposeProject    string           `gorm:"size:64" json:"compose_project"`
-	ComposeFile       string           `gorm:"size:255" json:"compose_file"`
-	ComposeExtraArgs  string           `gorm:"size:255" json:"compose_extra_args"`
-	ComposeMountsJSON string           `gorm:"column:compose_mounts;type:text" json:"-"`
-	ComposeMounts     []ComposeMount   `gorm:"-" json:"compose_mounts"`
-	StepsJSON         string           `gorm:"column:steps;type:text" json:"-"`
-	Steps             []DeployStep     `gorm:"-" json:"steps"`
-	StepCount         int              `gorm:"-" json:"step_count"`
-	Files             []DeployFileMeta `gorm:"-" json:"files"`
-	Operator          string           `gorm:"size:64" json:"operator"`
-	CreatedAt         time.Time        `json:"created_at"`
-	UpdatedAt         time.Time        `json:"updated_at"`
-}
-
-// DeployFileMeta 是部署模板附带文件的元数据（不包含文件内容）。
-type DeployFileMeta struct {
-	ID        uint      `json:"id"`
-	Name      string    `json:"name"`
-	Size      int64     `json:"size"`
-	SHA256    string    `json:"sha256"`
-	CreatedAt time.Time `json:"created_at"`
-}
-
-// DeployTemplateFile 是部署模板附带的上传文件，内容以 BLOB 存入 SQLite。
-type DeployTemplateFile struct {
-	ID         uint      `gorm:"primaryKey" json:"id"`
-	TemplateID uint      `gorm:"index;not null" json:"template_id"`
-	Name       string    `gorm:"size:255;not null;index" json:"name"`
-	Size       int64     `json:"size"`
-	SHA256     string    `gorm:"size:64" json:"sha256"`
-	Content    []byte    `gorm:"type:blob" json:"-"`
-	CreatedAt  time.Time `json:"created_at"`
-}
-
-// DeployStepResult 单台主机上某个部署步骤的执行结果。
-type DeployStepResult struct {
+// ScriptStepResult 单台主机上某个脚本步骤的执行结果。
+type ScriptStepResult struct {
 	Name       string `json:"name"`
-	Command    string `json:"command"`
+	Content    string `json:"content"`
 	Status     string `json:"status"`
 	Output     string `json:"output,omitempty"`
 	ExitCode   int    `json:"exit_code"`
@@ -286,8 +231,8 @@ type DeployStepResult struct {
 	Success    bool   `json:"success"`
 }
 
-// DeployHostResult 单台主机的部署结果，Steps 按模板顺序排列。
-type DeployHostResult struct {
+// ScriptHostResult 单台主机的脚本执行结果，Steps 按脚本顺序排列。
+type ScriptHostResult struct {
 	HostID     uint               `json:"host_id"`
 	HostName   string             `json:"host_name"`
 	IP         string             `json:"ip"`
@@ -295,15 +240,15 @@ type DeployHostResult struct {
 	Status     string             `json:"status"`
 	Success    bool               `json:"success"`
 	Error      string             `json:"error,omitempty"`
-	Steps      []DeployStepResult `json:"steps"`
+	Steps      []ScriptStepResult `json:"steps"`
 	DurationMs int64              `json:"duration_ms"`
 }
 
-// DeployRun 一次一键部署记录。ResultsJSON 为 []DeployHostResult 的 JSON 字符串。
-type DeployRun struct {
+// ScriptRun 一次脚本执行记录。ResultsJSON 为 []ScriptHostResult 的 JSON 字符串。
+type ScriptRun struct {
 	ID           uint               `gorm:"primaryKey" json:"id"`
-	TemplateID   uint               `gorm:"index" json:"template_id"`
-	TemplateName string             `gorm:"size:128" json:"template_name"`
+	ScriptID     uint               `gorm:"index" json:"script_id"`
+	ScriptName   string             `gorm:"size:128" json:"script_name"`
 	HostIDs      string             `gorm:"type:text" json:"-"`
 	Total        int                `json:"total"`
 	SuccessCount int                `json:"success_count"`
@@ -311,7 +256,7 @@ type DeployRun struct {
 	Status       string             `gorm:"size:16;default:running;index" json:"status"`
 	Operator     string             `gorm:"size:64" json:"operator"`
 	ResultsJSON  string             `gorm:"column:results;type:text" json:"-"`
-	Results      []DeployHostResult `gorm:"-" json:"results,omitempty"`
+	Results      []ScriptHostResult `gorm:"-" json:"results,omitempty"`
 	StartedAt    time.Time          `json:"started_at"`
 	FinishedAt   *time.Time         `json:"finished_at"`
 	CreatedAt    time.Time          `json:"created_at"`

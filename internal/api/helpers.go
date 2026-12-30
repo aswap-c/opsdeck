@@ -20,7 +20,7 @@ type handler struct {
 	db     *gorm.DB
 	dialer *service.HostDialer
 	exec   *service.ExecService
-	deploy *service.DeployService
+	script *service.ScriptService
 	sched  *service.Scheduler
 	plugin *service.PluginService
 }

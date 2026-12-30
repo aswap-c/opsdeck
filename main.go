@@ -31,7 +31,7 @@ func main() {
 	}
 
 	execSvc := service.NewExecService(db, cfg.SecretKey)
-	deploySvc := service.NewDeployService(db, cfg.SecretKey)
+	scriptSvc := service.NewScriptService(db, cfg.SecretKey)
 	sched := service.NewScheduler(db, execSvc)
 	if err := sched.Start(); err != nil {
 		log.Fatalf("启动定时任务失败: %v", err)
@@ -42,7 +42,7 @@ func main() {
 	go service.NewMonitor(db, cfg.SecretKey).Run(monitorCtx)
 	go service.NewRecordCleaner(db).Run(monitorCtx)
 
-	router := api.NewRouter(cfg, db, execSvc, deploySvc, sched)
+	router := api.NewRouter(cfg, db, execSvc, scriptSvc, sched)
 	srv := &http.Server{
 		Addr:              cfg.Addr,
 		Handler:           router,

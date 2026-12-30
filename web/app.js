@@ -414,7 +414,7 @@
       { key: 'rdp', label: 'RDP 桌面', icon: 'desktop', writeOnly: true }
     ] },
     { label: '自动化', items: [
-      { key: 'deploy', label: '一键部署', icon: 'rocket' },
+      { key: 'scripts', label: '脚本执行', icon: 'rocket' },
       { key: 'exec', label: '批量执行', icon: 'play' },
       { key: 'cron', label: '定时任务', icon: 'clock' }
     ] },
@@ -597,7 +597,7 @@
       try { closeRdpFilesModal(); } catch (e) { /* ignore */ }
     }
     if (typeof stopExecPoll === 'function') stopExecPoll();
-    if (typeof stopDeployPoll === 'function') stopDeployPoll();
+    if (typeof stopScriptPoll === 'function') stopScriptPoll();
   }
 
   // 仅在退出登录 / 会话失效时调用，关闭全部终端与远程桌面连接。
@@ -3129,10 +3129,10 @@
     syncTarget();
   }
 
-  /* ============================== 页面：一键部署 ============================== */
+  /* ============================== 页面：脚本执行 ============================== */
 
-  const deployState = {
-    templates: [],
+  const scriptState = {
+    scripts: [],
     runs: [],
     runPage: 1,
     runPageSize: 8,
@@ -3143,7 +3143,7 @@
     groups: []
   };
 
-  const DEPLOY_STATUS_LABEL = {
+  const SCRIPT_STATUS_LABEL = {
     running: '运行中',
     success: '成功',
     partial: '部分成功',
@@ -3152,195 +3152,161 @@
     skipped: '已跳过'
   };
 
-  function fmtDurationMs(ms) {
+  const SCRIPT_INTERPRETERS = [
+    { value: 'auto', label: '自动识别' },
+    { value: 'bash', label: 'Bash' },
+    { value: 'sh', label: 'sh' },
+    { value: 'python3', label: 'Python 3' }
+  ];
+
+  function scriptFmtDurationMs(ms) {
     if (ms === null || ms === undefined || !isFinite(ms)) return '—';
     return ms < 1000 ? ms + ' ms' : (ms / 1000).toFixed(1) + ' s';
   }
 
-  function deployPill(status) {
+  function scriptPill(status) {
     const key = status || 'pending';
     const cls = (key === 'success' || key === 'failed' || key === 'running' || key === 'partial') ? key : 'disabled';
-    return '<span class="pill ' + cls + '">' + esc(DEPLOY_STATUS_LABEL[key] || key) + '</span>';
+    return '<span class="pill ' + cls + '">' + esc(SCRIPT_STATUS_LABEL[key] || key) + '</span>';
   }
 
-  function deployTypeLabel(type) {
-    return type === 'docker-compose' ? 'Docker Compose' : 'Shell';
+  function scriptInterpreterLabel(value) {
+    const hit = SCRIPT_INTERPRETERS.find(function (o) { return o.value === (value || 'auto'); });
+    return hit ? hit.label : (value || '自动识别');
   }
 
-  function deployTypeBadge(type) {
-    const t = type === 'docker-compose' ? 'docker-compose' : 'shell';
-    return '<span class="tag ' + (t === 'docker-compose' ? 'tag-indigo' : 'tag-green') + '">' + deployTypeLabel(t) + '</span>';
+  function scriptInterpreterOptions(selected) {
+    const cur = String(selected || 'auto');
+    return SCRIPT_INTERPRETERS.map(function (o) {
+      return '<option value="' + o.value + '"' + (o.value === cur ? ' selected' : '') + '>' + esc(o.label) + '</option>';
+    }).join('');
   }
 
-  const COMPOSE_ACTIONS = [
-    { value: 'up', label: '启动 / 更新', cmd: 'up -d' },
-    { value: 'up_build', label: '构建镜像并启动', cmd: 'up -d --build' },
-    { value: 'pull_up', label: '拉取最新镜像后启动', cmd: 'pull && up -d' },
-    { value: 'up_force', label: '强制重建并启动', cmd: 'up -d --force-recreate' },
-    { value: 'restart', label: '重启服务', cmd: 'restart' },
-    { value: 'down', label: '停止并移除', cmd: 'down' }
-  ];
-
-  function composeActionMeta(action) {
-    const key = String(action || 'up').trim() || 'up';
-    return COMPOSE_ACTIONS.find(function (a) { return a.value === key; }) || COMPOSE_ACTIONS[0];
-  }
-
-  function composeCommandSummary(action, extraArgs) {
-    const extra = String(extraArgs || '').trim();
-    return composeActionMeta(action).cmd + (extra ? ' ' + extra : '');
-  }
-
-  // 与后端 detectComposeFile 保持一致：优先指定文件，其次标准文件名，最后要求唯一 YAML
-  function detectComposeFileNames(composeFile, names) {
-    const list = names || [];
-    const specified = String(composeFile || '').trim();
-    if (specified) {
-      if (list.indexOf(specified) >= 0) return { name: specified, ok: true, source: 'specified' };
-      return { name: specified, ok: false, source: 'specified-missing' };
+  function scriptFirstLine(content) {
+    const lines = String(content || '').split('\n');
+    for (let i = 0; i < lines.length; i++) {
+      if (lines[i].trim()) return lines[i].trim();
     }
-    const preferred = ['docker-compose.yml', 'docker-compose.yaml', 'compose.yml', 'compose.yaml'];
-    for (let i = 0; i < preferred.length; i++) {
-      const hit = list.find(function (n) { return n.toLowerCase() === preferred[i]; });
-      if (hit) return { name: hit, ok: true, source: 'auto' };
+    return '';
+  }
+
+  function scriptStepsSummary(script) {
+    const steps = script.steps || [];
+    if (steps.length <= 1) {
+      const first = scriptFirstLine(steps[0] && steps[0].content);
+      return '<span class="tag tag-green">单段脚本</span>' +
+        (first ? '<div class="cell-sub deploy-step-names" title="' + esc(first) + '">' + esc(first) + '</div>' : '<div class="cell-sub">未填写内容</div>');
     }
-    const yamls = list.filter(function (n) { return /\.ya?ml$/i.test(n); });
-    if (yamls.length === 1) return { name: yamls[0], ok: true, source: 'auto' };
-    if (yamls.length > 1) return { name: '', ok: false, source: 'ambiguous' };
-    return { name: '', ok: false, source: 'missing' };
+    const names = steps.map(function (s) { return s.name; }).join(' → ');
+    return '<span class="tag tag-indigo">' + steps.length + ' 步</span>' +
+      (names ? '<div class="cell-sub deploy-step-names" title="' + esc(names) + '">' + esc(names) + '</div>' : '');
   }
 
-  function detectComposeFileTpl(tpl) {
-    return detectComposeFileNames(tpl && tpl.compose_file, ((tpl && tpl.files) || []).map(function (f) { return f.name; }));
-  }
-
-  function deployTemplatesHtml() {
-    const tpls = deployState.templates || [];
+  function scriptListHtml() {
+    const scripts = scriptState.scripts || [];
     const writable = canWrite();
-    if (!tpls.length) return emptyState('rocket', '还没有部署模板', '点击右上角「新建部署模板」创建 Shell 或 Docker Compose 部署流程');
+    if (!scripts.length) return emptyState('rocket', '还没有脚本', '点击右上角「新建脚本」创建可复用脚本，支持单段脚本或多步骤执行');
     return '<div class="table-wrap"><table>' +
-      '<thead><tr><th>模板</th><th>类型</th><th>内容</th><th>说明</th><th>更新时间</th><th class="right">操作</th></tr></thead>' +
-      '<tbody>' + tpls.map(function (t) {
-        const type = t.type === 'docker-compose' ? 'docker-compose' : 'shell';
-        const steps = t.steps || [];
-        const files = t.files || [];
-        let content = '';
-        if (type === 'docker-compose') {
-          const names = files.map(function (f) { return f.name; }).join('、');
-          const meta = composeActionMeta(t.compose_action);
-          const detected = detectComposeFileTpl(t);
-          const proj = String(t.compose_project || '').trim() || ('opsdeck-' + t.id);
-          const extra = String(t.compose_extra_args || '').trim();
-          const mountCount = (t.compose_mounts || []).length;
-          content = '<span class="tag">' + files.length + ' 个文件</span>' +
-            '<span class="tag tag-indigo">' + esc(meta.cmd) + '</span>' +
-            (mountCount ? '<span class="tag tag-plain">' + mountCount + ' 个挂载</span>' : '') +
-            (detected.ok ? '' : '<span class="tag tag-red">' + (detected.source === 'ambiguous' ? '未指定 Compose 文件' : '缺少 Compose 文件') + '</span>') +
-            (names ? '<div class="cell-sub deploy-step-names" title="' + esc(names) + '">' + esc(names) + '</div>' : '<div class="cell-sub">未上传 compose 文件</div>') +
-            '<div class="cell-sub">项目 ' + esc(proj) + ' · ' + esc(meta.label) + (extra ? ' · 参数 ' + esc(extra) : '') + (detected.ok ? ' · ' + esc(detected.name) : '') + '</div>';
-        } else {
-          const stepNames = steps.map(function (s) { return s.name; }).join(' → ');
-          content = '<span class="tag">' + (t.step_count || steps.length) + ' 步</span>' +
-            (stepNames ? '<div class="cell-sub deploy-step-names" title="' + esc(stepNames) + '">' + esc(stepNames) + '</div>' : '') +
-            (files.length ? '<div class="cell-sub">附带 ' + files.length + ' 个文件</div>' : '');
-        }
+      '<thead><tr><th>脚本</th><th>内容</th><th>说明</th><th>更新时间</th><th class="right">操作</th></tr></thead>' +
+      '<tbody>' + scripts.map(function (s) {
         return '<tr>' +
-          '<td><div class="cell-strong">' + esc(t.name) + '</div>' + (t.work_dir ? '<div class="cell-sub">' + esc(t.work_dir) + '</div>' : '') + '</td>' +
-          '<td>' + deployTypeBadge(type) + '</td>' +
-          '<td>' + content + '</td>' +
-          '<td><div class="detail-cell">' + (t.description ? esc(t.description) : '<span class="muted">—</span>') + '</div></td>' +
-          '<td class="muted nowrap">' + esc(fmtTime(t.updated_at)) + '</td>' +
+          '<td><div class="cell-strong">' + esc(s.name) + '</div>' +
+            '<div class="cell-sub">' + esc(scriptInterpreterLabel(s.interpreter)) +
+              (s.work_dir ? ' · ' + esc(s.work_dir) : '') + '</div></td>' +
+          '<td>' + scriptStepsSummary(s) + '</td>' +
+          '<td><div class="detail-cell">' + (s.description ? esc(s.description) : '<span class="muted">—</span>') + '</div></td>' +
+          '<td class="muted nowrap">' + esc(fmtTime(s.updated_at)) + '</td>' +
           '<td class="right nowrap"><div class="row-actions">' +
-            (writable ? '<button class="btn primary sm" data-deploy-start="' + t.id + '">' + I.rocket + '部署</button>' : '') +
-            (writable ? '<button class="icon-btn" data-deploy-edit="' + t.id + '" title="编辑">' + I.edit + '</button>' : '') +
-            (writable ? '<button class="icon-btn danger" data-deploy-del-tpl="' + t.id + '" title="删除">' + I.trash + '</button>' : '') +
+            (writable ? '<button class="btn primary sm" data-script-start="' + s.id + '">' + I.rocket + '执行</button>' : '') +
+            (writable ? '<button class="icon-btn" data-script-edit="' + s.id + '" title="编辑">' + I.edit + '</button>' : '') +
+            (writable ? '<button class="icon-btn danger" data-script-del="' + s.id + '" title="删除">' + I.trash + '</button>' : '') +
           '</div></td>' +
         '</tr>';
       }).join('') + '</tbody>' +
     '</table></div>';
   }
 
-  function renderDeployHistory() {
-    const container = $('#deploy-history');
+  function renderScriptHistory() {
+    const container = $('#script-history');
     if (!container) return;
-    const runs = deployState.runs || [];
+    const runs = scriptState.runs || [];
     const writable = canWrite();
-    const page = deployState.runPage || 1;
-    const pageSize = deployState.runPageSize || 8;
-    const total = deployState.runTotal || 0;
+    const page = scriptState.runPage || 1;
+    const pageSize = scriptState.runPageSize || 8;
+    const total = scriptState.runTotal || 0;
     const totalPages = Math.max(1, Math.ceil(total / pageSize));
-    const totalEl = $('#deploy-runs-total');
+    const totalEl = $('#script-runs-total');
     if (totalEl) totalEl.textContent = '共 ' + total + ' 次';
     if (!runs.length) {
-      container.innerHTML = emptyState('rocket', '暂无部署记录', '点击部署模板右侧的「部署」按钮开始一键部署');
+      container.innerHTML = emptyState('rocket', '暂无执行记录', '点击脚本右侧的「执行」按钮，在各主机上运行脚本并在这里查看输出');
       return;
     }
     container.innerHTML =
       '<div class="table-wrap"><table>' +
-        '<thead><tr><th>#</th><th>模板</th><th>状态</th><th>主机结果</th><th>操作人</th><th>开始时间</th><th class="right">操作</th></tr></thead>' +
+        '<thead><tr><th>#</th><th>脚本</th><th>状态</th><th>主机结果</th><th>操作人</th><th>开始时间</th><th class="right">操作</th></tr></thead>' +
         '<tbody>' + runs.map(function (run) {
-          const active = deployState.detail && deployState.detail.id === run.id;
+          const active = scriptState.detail && scriptState.detail.id === run.id;
           return '<tr' + (active ? ' class="row-active"' : '') + '>' +
             '<td class="mono">' + run.id + '</td>' +
-            '<td><div class="cell-strong">' + esc(run.template_name) + '</div><div class="cell-sub">模板 #' + run.template_id + '</div></td>' +
-            '<td>' + deployPill(run.status) + '</td>' +
+            '<td><div class="cell-strong">' + esc(run.script_name) + '</div><div class="cell-sub">脚本 #' + run.script_id + '</div></td>' +
+            '<td>' + scriptPill(run.status) + '</td>' +
             '<td class="nowrap">' + (run.total ? '<span class="ok-text">' + run.success_count + '</span> / ' + run.total : '—') + '</td>' +
             '<td>' + esc(run.operator || '—') + '</td>' +
             '<td class="muted nowrap">' + esc(fmtTime(run.started_at)) + '</td>' +
             '<td class="right nowrap"><div class="row-actions">' +
-              '<button class="btn ghost sm" data-deploy-view="' + run.id + '">查看</button>' +
-              (writable && run.status !== 'running' ? '<button class="icon-btn danger" data-deploy-del-run="' + run.id + '" title="删除">' + I.trash + '</button>' : '') +
+              '<button class="btn ghost sm" data-script-run-view="' + run.id + '">查看</button>' +
+              (writable && run.status !== 'running' ? '<button class="icon-btn danger" data-script-run-del="' + run.id + '" title="删除">' + I.trash + '</button>' : '') +
             '</div></td>' +
           '</tr>';
         }).join('') + '</tbody>' +
       '</table></div>' +
       '<div class="pager"><span class="muted">第 ' + page + ' / ' + totalPages + ' 页</span><div class="pager-btns">' +
-        '<button class="btn ghost sm" data-deploy-prev' + (page <= 1 ? ' disabled' : '') + '>上一页</button>' +
-        '<button class="btn ghost sm" data-deploy-next' + (page >= totalPages ? ' disabled' : '') + '>下一页</button>' +
+        '<button class="btn ghost sm" data-script-prev' + (page <= 1 ? ' disabled' : '') + '>上一页</button>' +
+        '<button class="btn ghost sm" data-script-next' + (page >= totalPages ? ' disabled' : '') + '>下一页</button>' +
       '</div></div>';
   }
 
-  function deployStepResultHtml(s) {
+  function scriptStepResultHtml(s) {
     const status = s.status || (s.success ? 'success' : 'pending');
     return '<div class="deploy-step deploy-step-' + esc(status) + '">' +
       '<div class="deploy-step-head">' +
         '<span class="deploy-step-dot"></span>' +
-        '<span class="deploy-step-name">' + esc(s.name || '步骤') + '</span>' +
-        deployPill(status) +
+        '<span class="deploy-step-name">' + esc(s.name || '脚本') + '</span>' +
+        scriptPill(status) +
         ((status === 'success' || status === 'failed') ? '<span class="code-pill' + (status === 'success' ? '' : ' bad') + '">exit ' + esc(s.exit_code) + '</span>' : '') +
-        (s.duration_ms ? '<span class="muted">' + esc(fmtDurationMs(s.duration_ms)) + '</span>' : '') +
+        (s.duration_ms ? '<span class="muted">' + esc(scriptFmtDurationMs(s.duration_ms)) + '</span>' : '') +
       '</div>' +
-      '<div class="deploy-step-cmd mono">' + esc(s.command || '') + '</div>' +
+      '<pre class="deploy-step-cmd mono">' + esc(s.content || '') + '</pre>' +
       (s.error ? '<div class="result-error">' + esc(s.error) + '</div>' : '') +
       (s.output ? '<pre class="term-out">' + esc(s.output) + '</pre>' : '') +
     '</div>';
   }
 
-  function deployHostResultHtml(r) {
+  function scriptHostResultHtml(r) {
     const status = r.status || 'pending';
     const dotCls = status === 'success' ? 'online' : status === 'failed' ? 'offline' : 'unknown';
     return '<div class="deploy-host deploy-host-' + esc(status) + '">' +
       '<div class="result-head">' +
         '<div class="result-host"><span class="dot ' + dotCls + '"></span><strong>' + esc(r.host_name || ('主机 #' + r.host_id)) + '</strong><span class="mono muted">' + esc(r.ip || '') + '</span></div>' +
-        '<div class="result-meta">' + deployPill(status) + (r.duration_ms ? '<span class="muted">' + esc(fmtDurationMs(r.duration_ms)) + '</span>' : '') + '</div>' +
+        '<div class="result-meta">' + scriptPill(status) + (r.duration_ms ? '<span class="muted">' + esc(scriptFmtDurationMs(r.duration_ms)) + '</span>' : '') + '</div>' +
       '</div>' +
-      (r.work_dir ? '<div class="deploy-host-dir mono">工作目录：' + esc(r.work_dir) + '</div>' : '') +
+      (r.work_dir ? '<div class="deploy-host-dir mono">执行目录：' + esc(r.work_dir) + '</div>' : '') +
       (r.error ? '<div class="result-error">' + esc(r.error) + '</div>' : '') +
       '<div class="deploy-host-steps">' +
-        ((r.steps || []).length ? r.steps.map(deployStepResultHtml).join('') : '<div class="muted">无步骤信息</div>') +
+        ((r.steps || []).length ? r.steps.map(scriptStepResultHtml).join('') : '<div class="muted">无步骤信息</div>') +
       '</div>' +
     '</div>';
   }
 
-  function renderDeployDetail() {
-    const card = $('#deploy-detail-card');
+  function renderScriptDetail() {
+    const card = $('#script-detail-card');
     if (!card) return;
-    const run = deployState.detail;
+    const run = scriptState.detail;
     if (!run) { card.style.display = 'none'; return; }
     card.style.display = '';
-    const meta = $('#deploy-detail-meta');
-    if (meta) meta.textContent = '#' + run.id + ' · 模板「' + run.template_name + '」· ' + fmtTime(run.started_at) + ' · 操作人 ' + (run.operator || '—');
-    const box = $('#deploy-detail');
+    const meta = $('#script-detail-meta');
+    if (meta) meta.textContent = '#' + run.id + ' · 脚本「' + run.script_name + '」· ' + fmtTime(run.started_at) + ' · 操作人 ' + (run.operator || '—');
+    const box = $('#script-detail');
     if (!box) return;
     const results = run.results || [];
     const running = run.status === 'running';
@@ -3351,36 +3317,36 @@
     }
     box.innerHTML =
       '<div class="exec-summary">' +
-        '<div class="exec-counts">' + deployPill(run.status) +
+        '<div class="exec-counts">' + scriptPill(run.status) +
           '<span class="muted">成功 <strong class="ok-text">' + run.success_count + '</strong> · 失败 <strong class="bad-text">' + run.fail_count + '</strong> · 共 ' + run.total + ' 台' +
-            (duration !== null ? ' · 总耗时 ' + esc(fmtDurationMs(duration)) : '') + '</span>' +
+            (duration !== null ? ' · 总耗时 ' + esc(scriptFmtDurationMs(duration)) : '') + '</span>' +
         '</div>' +
-        (running ? '<div class="hint-inline">部署进行中，页面会实时刷新各主机的步骤进度…</div>' : '') +
+        (running ? '<div class="hint-inline">脚本执行中，页面会实时刷新各主机的步骤进度…</div>' : '') +
       '</div>' +
-      (results.length ? '<div class="results">' + results.map(deployHostResultHtml).join('') + '</div>' : '<div class="muted">没有主机结果</div>');
+      (results.length ? '<div class="results">' + results.map(scriptHostResultHtml).join('') + '</div>' : '<div class="muted">没有主机结果</div>');
   }
 
-  function stopDeployPoll() {
-    if (deployState.poll) {
-      clearTimeout(deployState.poll);
-      deployState.poll = null;
+  function stopScriptPoll() {
+    if (scriptState.poll) {
+      clearTimeout(scriptState.poll);
+      scriptState.poll = null;
     }
   }
 
-  function scheduleDeployPoll(id) {
-    stopDeployPoll();
-    deployState.poll = setTimeout(async function () {
-      deployState.poll = null;
-      if (!document.body.contains($('#deploy-detail-card'))) return;
+  function scheduleScriptPoll(id) {
+    stopScriptPoll();
+    scriptState.poll = setTimeout(async function () {
+      scriptState.poll = null;
+      if (!document.body.contains($('#script-detail-card'))) return;
       try {
-        const run = await api('/deploy/runs/' + id);
-        if (!deployState.detail || deployState.detail.id !== id) return;
-        deployState.detail = run;
-        renderDeployDetail();
+        const run = await api('/script-runs/' + id);
+        if (!scriptState.detail || scriptState.detail.id !== id) return;
+        scriptState.detail = run;
+        renderScriptDetail();
         if (run.status === 'running') {
-          scheduleDeployPoll(id);
+          scheduleScriptPoll(id);
         } else {
-          loadDeployRuns(deployState.runPage || 1);
+          loadScriptRuns(scriptState.runPage || 1);
         }
       } catch (err) {
         /* 停止轮询 */
@@ -3388,660 +3354,265 @@
     }, 1000);
   }
 
-  async function loadDeployRuns(page) {
-    const container = $('#deploy-history');
+  async function loadScriptRuns(page) {
+    const container = $('#script-history');
     if (!container) return;
-    const pageSize = deployState.runPageSize || 8;
+    const pageSize = scriptState.runPageSize || 8;
     let res;
     try {
-      res = await api('/deploy/runs?page=' + page + '&page_size=' + pageSize);
+      res = await api('/script-runs?page=' + page + '&page_size=' + pageSize);
     } catch (err) {
-      container.innerHTML = emptyState('alert', '加载部署记录失败', err.message);
+      container.innerHTML = emptyState('alert', '加载执行记录失败', err.message);
       return;
     }
     const total = res.total || 0;
     const totalPages = Math.max(1, Math.ceil(total / pageSize));
-    if (page > totalPages) {
-      page = totalPages;
-    }
-    deployState.runPage = page;
-    deployState.runs = res.items || [];
-    deployState.runTotal = total;
-    renderDeployHistory();
+    if (page > totalPages) page = totalPages;
+    scriptState.runPage = page;
+    scriptState.runs = res.items || [];
+    scriptState.runTotal = total;
+    renderScriptHistory();
   }
 
-  async function showDeployRun(id, updateHash) {
-    stopDeployPoll();
+  async function showScriptRun(id, updateHash) {
+    stopScriptPoll();
     try {
-      const run = await api('/deploy/runs/' + id);
-      deployState.detail = run;
+      const run = await api('/script-runs/' + id);
+      scriptState.detail = run;
       if (updateHash) {
-        try { history.replaceState(null, '', '#/deploy?run=' + id); } catch (e) { /* ignore */ }
+        try { history.replaceState(null, '', '#/scripts?run=' + id); } catch (e) { /* ignore */ }
       }
-      renderDeployDetail();
-      renderDeployHistory();
-      if (run.status === 'running') scheduleDeployPoll(id);
+      renderScriptDetail();
+      renderScriptHistory();
+      if (run.status === 'running') scheduleScriptPoll(id);
     } catch (err) {
-      toast(err.message || '加载部署记录失败', 'error');
+      toast(err.message || '加载执行记录失败', 'error');
     }
   }
 
-  function deployStepEditorHtml(step, idx) {
+  function scriptStepEditorHtml(step, idx, total) {
     step = step || {};
-    return '<div class="deploy-step-row" data-step>' +
-      '<div class="deploy-step-head">' +
+    const single = total <= 1;
+    let html = '<div class="deploy-step-row" data-script-step="' + idx + '">';
+    if (!single) {
+      html += '<div class="deploy-step-head">' +
         '<span class="deploy-step-badge">步骤 <span class="deploy-step-no">' + (idx + 1) + '</span></span>' +
-        '<input class="input deploy-step-name-input" data-step-name value="' + esc(step.name || '') + '" placeholder="步骤名称（可选）">' +
+        '<input class="input deploy-step-name-input" data-step-name value="' + esc(step.name || '') + '" placeholder="步骤名称（可选）" maxlength="100">' +
         '<div class="deploy-step-tools">' +
-          '<button type="button" class="icon-btn" data-move-step="up" title="上移步骤">' + I.arrowUp + '</button>' +
-          '<button type="button" class="icon-btn" data-move-step="down" title="下移步骤">' + I.arrowDown + '</button>' +
-          '<button type="button" class="icon-btn danger" data-remove-step title="删除步骤">' + I.trash + '</button>' +
+          '<button type="button" class="icon-btn" data-step-move="up" title="上移步骤"' + (idx === 0 ? ' disabled' : '') + '>' + I.arrowUp + '</button>' +
+          '<button type="button" class="icon-btn" data-step-move="down" title="下移步骤"' + (idx === total - 1 ? ' disabled' : '') + '>' + I.arrowDown + '</button>' +
+          '<button type="button" class="icon-btn danger" data-step-remove title="删除步骤">' + I.trash + '</button>' +
         '</div>' +
-      '</div>' +
-      '<div class="deploy-step-command-wrap">' +
-        '<div class="deploy-step-command-head"><span>Shell 命令</span><span data-step-lines>0 行</span></div>' +
-        '<textarea class="input mono deploy-step-textarea" data-step-command rows="3" spellcheck="false" placeholder="支持多行 Shell 命令，例如：&#10;set -e&#10;systemctl restart nginx&#10;nginx -t">' + esc(step.command || '') + '</textarea>' +
-      '</div>' +
-    '</div>';
-  }
-
-  function normalizeDeployRelPath(raw) {
-    let p = String(raw === null || raw === undefined ? '' : raw).trim().replace(/\\/g, '/');
-    while (p.indexOf('./') === 0) p = p.slice(2);
-    if (!p || p.charAt(0) === '/' || /[\r\n\x00]/.test(p)) return '';
-    const parts = p.split('/');
-    const out = [];
-    for (let i = 0; i < parts.length; i++) {
-      const part = parts[i];
-      if (!part || part === '.') continue;
-      if (part === '..') return '';
-      out.push(part);
+      '</div>';
     }
-    p = out.join('/');
-    if (!p || p.length > 255) return '';
-    return p;
+    const lineCount = step.content ? String(step.content).split('\n').length : 0;
+    html += '<div class="deploy-step-command-wrap">' +
+      '<div class="deploy-step-command-head"><span>' + (single ? '脚本内容' : '步骤脚本') + '</span><span data-step-lines>' + lineCount + ' 行</span></div>' +
+      '<textarea class="input mono deploy-step-textarea" data-step-content rows="' + (single ? 12 : 5) + '" spellcheck="false" placeholder="' +
+        (single
+          ? '输入脚本内容，例如：&#10;#!/bin/bash&#10;set -e&#10;echo hello'
+          : '输入该步骤要执行的脚本内容') + '">' + esc(step.content || '') + '</textarea>' +
+    '</div></div>';
+    return html;
   }
 
-  function deployMountRowHtml(m, sources) {
-    m = m || {};
-    const kind = m.kind === 'file' ? 'file' : 'dir';
-    const src = String(m.source_file || '');
-    const options = '<option value="">不写入（使用宿主机已有文件）</option>' + (sources || []).map(function (n) {
-      return '<option value="' + esc(n) + '"' + (n === src ? ' selected' : '') + '>' + esc(n) + '</option>';
-    }).join('');
-    return '<div class="deploy-mount-row" data-mount>' +
-      '<div class="deploy-mount-line">' +
-        '<label class="deploy-mount-field mount-kind"><span>类型</span>' +
-          '<select class="input input-sm" data-mount-kind title="挂载类型">' +
-            '<option value="dir"' + (kind === 'dir' ? ' selected' : '') + '>目录</option>' +
-            '<option value="file"' + (kind === 'file' ? ' selected' : '') + '>文件</option>' +
-          '</select></label>' +
-        '<label class="deploy-mount-field mount-service"><span>服务名</span>' +
-          '<input class="input input-sm" data-mount-service value="' + esc(m.service || '') + '" placeholder="如 web"></label>' +
-        '<label class="deploy-mount-field mount-source" data-mount-source-field' + (kind === 'file' ? '' : ' style="display:none"') + '><span>源模板文件（可选）</span>' +
-          '<select class="input input-sm" data-mount-source title="源模板文件">' + options + '</select></label>' +
-        '<label class="deploy-mount-ro"><input type="checkbox" data-mount-ro' + (m.read_only ? ' checked' : '') + '> 只读</label>' +
-        '<button type="button" class="icon-btn danger" data-remove-mount title="删除挂载">' + I.trash + '</button>' +
-      '</div>' +
-      '<div class="deploy-mount-line">' +
-        '<label class="deploy-mount-field grow"><span>宿主机路径</span>' +
-          '<input class="input input-sm" data-mount-host value="' + esc(m.host_path || '') + '" placeholder="/data/x 或 ./x"></label>' +
-        '<label class="deploy-mount-field grow"><span>容器路径</span>' +
-          '<input class="input input-sm" data-mount-container value="' + esc(m.container_path || '') + '" placeholder="/app/data"></label>' +
-      '</div>' +
-    '</div>';
-  }
-
-  async function uploadDeployTemplateFile(templateId, item) {
-    const file = item && item.file ? item.file : item;
-    const fd = new FormData();
-    fd.append('file', file);
-    if (item && item.path) fd.append('path', item.path);
-    let res;
-    try {
-      res = await fetch('/api/deploy/templates/' + templateId + '/files', {
-        method: 'POST',
-        headers: { Authorization: 'Bearer ' + state.token },
-        body: fd
-      });
-    } catch (e) {
-      throw new Error('网络请求失败，请确认服务已启动');
-    }
-    let data = {};
-    try { data = await res.json(); } catch (e) { data = {}; }
-    if (!res.ok) {
-      if (res.status === 401) logout(false);
-      throw new Error((data && data.error) || ('上传失败（HTTP ' + res.status + '）'));
-    }
-    return data;
-  }
-
-  function deployFileRowHtml(f, existing) {
-    const idAttr = existing ? ' data-remove-existing-file="' + f.id + '"' : ' data-remove-new-file="' + f.newIndex + '"';
-    const nameHtml = existing
-      ? '<span class="deploy-file-name" title="' + esc(f.name) + '">' + esc(f.name) + '</span>'
-      : '<input class="input input-sm deploy-file-path-input" data-new-file-path="' + f.newIndex + '" value="' + esc(f.name) + '" placeholder="相对路径，如 conf/nginx.conf" autocomplete="off" spellcheck="false">';
-    return '<div class="deploy-file-row">' +
-      I.file +
-      nameHtml +
-      '<span class="deploy-file-size">' + esc(sftpFmtSize(f.size)) + '</span>' +
-      '<span class="tag ' + (existing ? 'tag-green' : 'tag-plain') + '">' + (existing ? '已上传' : '待上传') + '</span>' +
-      '<button type="button" class="icon-btn danger" title="移除' + (existing ? '已上传文件（保存后删除）' : '待上传文件') + '"' + idAttr + '>' + I.trash + '</button>' +
-    '</div>';
-  }
-
-  function openDeployTemplateModal(tpl) {
-    const isEdit = !!tpl;
-    const tplType = tpl && tpl.type === 'docker-compose' ? 'docker-compose' : 'shell';
-    const steps = (tpl && tpl.steps && tpl.steps.length) ? tpl.steps : [{ name: '', command: '' }];
-    const existingFiles = (tpl && tpl.files ? tpl.files.slice() : []);
-    const removedIds = new Set();
-    const newFiles = [];
-    const maxFiles = 20;
-    const maxFileBytes = 10 * 1024 * 1024;
-    const maxTotalBytes = 20 * 1024 * 1024;
-    const initialMounts = (tpl && tpl.compose_mounts && tpl.compose_mounts.length) ? tpl.compose_mounts.slice() : [];
-    const tplAction = (tpl && tpl.compose_action) || 'up';
-    const workDirValue = tpl ? (tpl.work_dir || '') : '';
-    const composeActionOptions = COMPOSE_ACTIONS.map(function (a) {
-      return '<option value="' + a.value + '"' + (tplAction === a.value ? ' selected' : '') + '>' + esc(a.label) + '（' + esc(a.cmd) + '）</option>';
-    }).join('');
+  function openScriptModal(script) {
+    const isEdit = !!script;
+    let steps = (script && Array.isArray(script.steps) && script.steps.length)
+      ? script.steps.map(function (s) { return { name: s.name || '', content: s.content || '' }; })
+      : [{ name: '', content: '' }];
+    let importTarget = 0;
 
     const body =
-      '<form id="deploy-template-form" class="form-grid" autocomplete="off">' +
-        '<div class="field"><label class="required">模板名称</label><input class="input" name="name" value="' + esc(tpl ? tpl.name : '') + '" placeholder="例如：Nginx 滚动更新"></div>' +
-        '<div class="field"><label class="required">模板类型</label>' +
-          '<select class="input" name="type">' +
-            '<option value="shell"' + (tplType === 'shell' ? ' selected' : '') + '>Shell</option>' +
-            '<option value="docker-compose"' + (tplType === 'docker-compose' ? ' selected' : '') + '>Docker Compose</option>' +
-          '</select>' +
-        '</div>' +
-        '<div class="field full"><label>说明</label><input class="input" name="description" value="' + esc(tpl ? tpl.description : '') + '" placeholder="可选，说明这个模板的用途"></div>' +
-        '<div class="field full"><label>远程部署目录</label><input class="input mono" name="work_dir" maxlength="255" value="' + esc(workDirValue) + '" placeholder="留空默认 ~/opsdeck-deploy/&lt;模板ID&gt;"><div class="hint">支持绝对路径（如 <code>/opt/app</code>）、<code>~/apps/app</code> 或相对登录用户主目录的路径；留空使用默认目录 <code>~/opsdeck-deploy/&lt;模板ID&gt;/</code>。模板文件、<code>{{dir}}</code>、Shell 步骤与 Compose 相对挂载路径都以该目录为基准。</div></div>' +
-        '<div class="field full" id="deploy-steps-section"' + (tplType === 'docker-compose' ? ' style="display:none"' : '') + '>' +
-          '<label class="required">部署步骤</label>' +
-          '<div class="deploy-steps" id="deploy-steps">' + steps.map(deployStepEditorHtml).join('') + '</div>' +
-          '<div class="deploy-steps-actions">' +
-            '<button type="button" class="btn ghost sm" id="deploy-add-step">' + I.plus + '添加步骤</button>' +
-            '<span class="hint-inline" id="deploy-step-count"></span>' +
-          '</div>' +
-          '<div class="hint">步骤按顺序逐台执行；某一步失败后，该主机会停止后续步骤，主机之间并发执行（最多 16 台）。步骤在「远程部署目录」下执行（留空则为 <code>~/opsdeck-deploy/&lt;模板ID&gt;/</code>）。</div>' +
-        '</div>' +
-        '<div class="field full" id="deploy-compose-section"' + (tplType === 'docker-compose' ? '' : ' style="display:none"') + '>' +
-          '<label>Docker Compose 配置</label>' +
-          '<div class="form-grid deploy-compose-grid">' +
-            '<div class="field"><label>Compose 操作</label><select class="input" name="compose_action">' + composeActionOptions + '</select></div>' +
-            '<div class="field"><label>项目名（-p）</label><input class="input" name="compose_project" maxlength="63" value="' + esc(tpl ? (tpl.compose_project || '') : '') + '" placeholder="留空默认 opsdeck-&lt;模板ID&gt;"><div class="hint">同一主机上相同项目名的容器归为一组，便于更新与停止</div></div>' +
-            '<div class="field"><label>Compose 文件路径</label><input class="input mono" name="compose_file" maxlength="255" value="' + esc(tpl ? (tpl.compose_file || '') : '') + '" placeholder="留空自动识别 docker-compose.yml"><div class="hint">可填模板内相对路径（如 app/docker-compose.yml）；上传了多个 YAML 时填写主文件路径，留空自动识别根目录标准命名文件</div></div>' +
-            '<div class="field"><label>额外参数</label><input class="input mono" name="compose_extra_args" maxlength="255" value="' + esc(tpl ? (tpl.compose_extra_args || '') : '') + '" placeholder="例如 --remove-orphans"><div class="hint">追加到 Compose 子命令末尾（如 --remove-orphans）</div></div>' +
-          '</div>' +
-          '<div class="deploy-compose-tip">部署时先通过 SFTP 上传模板文件到「远程部署目录」，再在该目录执行 <code>docker compose --project-directory . -f &lt;Compose 文件&gt; -p &lt;项目名&gt; &lt;操作&gt;</code>（无 compose 插件时自动回退到 <code>docker-compose</code>）。<code>--project-directory .</code> 保证 Compose 文件、挂载和构建上下文的相对路径都以该部署目录为基准。<br>支持上传 <code>.env</code> 文件（Compose 会自动加载）；请至少上传一个 Compose 文件，如 <code>docker-compose.yml</code>。</div>' +
-          '<div class="deploy-mounts-block">' +
-            '<div class="deploy-mounts-title">挂载目录 / 文件（可选）</div>' +
-            '<div class="deploy-mounts" id="deploy-mounts-list"></div>' +
-            '<div><button type="button" class="btn ghost sm" id="deploy-add-mount">' + I.plus + '添加挂载</button></div>' +
-            '<div class="hint">目录挂载会在部署前自动创建宿主机目录；文件挂载选择源模板文件时会把该文件写入宿主机目标路径，不选择则要求目标文件已存在于宿主机。挂载通过自动生成的 <code>docker-compose.opsdeck.yml</code> 注入对应 Compose 服务，无需修改 compose 文件。宿主机路径以 <code>/</code> 开头为绝对路径，否则相对远程部署目录（如 <code>./html</code>、<code>./conf/nginx.conf</code>）。</div>' +
-          '</div>' +
-        '</div>' +
+      '<form id="script-form" class="form-grid" autocomplete="off">' +
+        '<div class="field"><label class="required">脚本名称</label><input class="input" name="name" maxlength="128" value="' + esc(script ? script.name : '') + '" placeholder="例如：Nginx 配置检查"></div>' +
+        '<div class="field"><label>解释器</label><select class="input" name="interpreter">' + scriptInterpreterOptions(script ? script.interpreter : 'auto') + '</select>' +
+          '<div class="hint">自动识别：首行有 shebang（如 <code>#!/usr/bin/env python3</code>）时按其执行，没有 shebang 时使用 bash。</div></div>' +
+        '<div class="field full"><label>说明</label><input class="input" name="description" maxlength="255" value="' + esc(script ? script.description : '') + '" placeholder="可选，说明这个脚本的用途"></div>' +
+        '<div class="field full"><label>执行目录</label><input class="input mono" name="work_dir" maxlength="255" value="' + esc(script ? (script.work_dir || '') : '') + '" placeholder="留空默认 ~/opsdeck-scripts/&lt;脚本ID&gt;">' +
+          '<div class="hint">支持绝对路径（如 <code>/opt/app</code>）、<code>~/apps/app</code> 或相对登录用户主目录的路径；留空使用默认目录 <code>~/opsdeck-scripts/&lt;脚本ID&gt;/</code>。脚本文件和执行时的当前目录都在这里。</div></div>' +
         '<div class="field full">' +
-          '<label>模板文件</label>' +
-          '<div class="deploy-files" id="deploy-files-list"></div>' +
-          '<div class="deploy-file-input-row">' +
-            '<label class="btn ghost sm" for="deploy-file-input">' + I.upload + '添加文件</label>' +
-            '<input type="file" id="deploy-file-input" multiple hidden>' +
-            '<label class="btn ghost sm" for="deploy-dir-input">' + I.folder + '添加目录</label>' +
-            '<input type="file" id="deploy-dir-input" webkitdirectory multiple hidden>' +
-            '<span class="hint-inline">单个文件 ≤ 10 MiB，模板最多 20 个文件、总大小 ≤ 20 MiB</span>' +
+          '<div class="script-editor-head"><label class="required" id="script-content-label">脚本内容</label><span class="hint-inline" id="script-step-count"></span></div>' +
+          '<div class="deploy-steps" id="script-steps"></div>' +
+          '<div class="deploy-steps-actions">' +
+            '<button type="button" class="btn ghost sm" id="script-add-step">' + I.plus + '添加步骤</button>' +
+            '<label class="btn ghost sm" for="script-import-file">' + I.upload + '从本地文件导入</label>' +
+            '<input type="file" id="script-import-file" accept=".sh,.bash,.py,.txt,text/plain" hidden>' +
           '</div>' +
-          '<div class="hint">文件路径支持子目录（如 <code>conf/nginx.conf</code>、<code>html/index.html</code>），添加目录会保留所选目录名；部署时自动创建上级目录并上传到「远程部署目录」。Shell 步骤可用 <code>{{dir}}</code> 表示工作目录、<code>{{file:conf/nginx.conf}}</code> 表示对应文件路径；Compose 挂载的源模板文件也可以选择这些子目录文件。</div>' +
+          '<div class="hint">只有 1 个步骤时作为单段脚本直接执行；点击「添加步骤」后按顺序逐台执行多步骤，某一步失败会停止该主机的后续步骤。主机之间并发执行（最多 16 台），单个步骤超时 10 分钟。</div>' +
         '</div>' +
       '</form>';
 
     const modal = openModal({
-      title: isEdit ? '编辑部署模板' : '新建部署模板',
+      title: isEdit ? '编辑脚本' : '新建脚本',
       body: body,
-      okText: isEdit ? '保存修改' : '创建模板',
+      okText: isEdit ? '保存修改' : '创建脚本',
       wide: true,
       onOk: async function () {
-        const form = modal.el.querySelector('#deploy-template-form');
+        const form = modal.el.querySelector('#script-form');
         const name = String(form.querySelector('[name=name]').value || '').trim();
         const description = String(form.querySelector('[name=description]').value || '').trim();
-        const type = form.querySelector('[name=type]').value === 'docker-compose' ? 'docker-compose' : 'shell';
+        const interpreter = form.querySelector('[name=interpreter]').value || 'auto';
         const workDir = String(form.querySelector('[name=work_dir]').value || '').trim();
-        if (!name) { toast('请填写模板名称', 'error'); return false; }
-        const stepsPayload = [];
-        if (type === 'shell') {
-          const rows = Array.from(form.querySelectorAll('[data-step]'));
-          if (!rows.length) { toast('请至少添加一个部署步骤', 'error'); return false; }
-          for (let i = 0; i < rows.length; i++) {
-            const stepName = String(rows[i].querySelector('[data-step-name]').value || '').trim();
-            const command = String(rows[i].querySelector('[data-step-command]').value || '').trim();
-            if (!command) { toast('第 ' + (i + 1) + ' 步命令不能为空', 'error'); return false; }
-            stepsPayload.push({ name: stepName, command: command });
-          }
+        if (!name) { toast('请填写脚本名称', 'error'); return false; }
+        const payloadSteps = [];
+        for (let i = 0; i < steps.length; i++) {
+          const content = String(steps[i].content || '');
+          if (!content.trim()) { toast((steps.length <= 1 ? '脚本内容' : '第 ' + (i + 1) + ' 步脚本内容') + '不能为空', 'error'); return false; }
+          payloadSteps.push({
+            name: steps.length <= 1 ? '' : String(steps[i].name || '').trim(),
+            content: content
+          });
         }
-
-        const keptExistingNames = existingFiles.filter(function (f) { return !removedIds.has(f.id); }).map(function (f) { return f.name; });
-        const newPaths = [];
-        for (const item of newFiles) {
-          const np = normalizeDeployRelPath(item.path);
-          if (!np) { toast('文件路径无效：' + (item.path || (item.file && item.file.name) || ''), 'error'); return false; }
-          if (np === 'docker-compose.opsdeck.yml') { toast('「docker-compose.opsdeck.yml」为系统保留文件名，请重命名后再添加', 'error'); return false; }
-          item.path = np;
-          newPaths.push(np);
-        }
-        const allFileNames = keptExistingNames.concat(newPaths);
-        const fileSeen = new Set();
-        for (let i = 0; i < allFileNames.length; i++) {
-          if (fileSeen.has(allFileNames[i])) { toast('文件路径重复：' + allFileNames[i], 'error'); return false; }
-          fileSeen.add(allFileNames[i]);
-        }
-
-        const payload = { name: name, description: description, type: type, work_dir: workDir, steps: stepsPayload };
-        if (type === 'docker-compose') {
-          const composeAction = form.querySelector('[name=compose_action]').value || 'up';
-          const composeProject = String(form.querySelector('[name=compose_project]').value || '').trim();
-          const composeFileRaw = String(form.querySelector('[name=compose_file]').value || '').trim();
-          const composeFile = composeFileRaw ? normalizeDeployRelPath(composeFileRaw) : '';
-          const composeExtra = String(form.querySelector('[name=compose_extra_args]').value || '').trim();
-          if (composeProject && !/^[a-z0-9][a-z0-9_-]{0,62}$/.test(composeProject)) {
-            toast('项目名只能包含小写字母、数字、- 和 _，且以字母或数字开头（最多 63 个字符）', 'error');
-            return false;
-          }
-          if (composeFileRaw && !composeFile) {
-            toast('Compose 文件路径必须是模板内的相对路径', 'error');
-            return false;
-          }
-          if (composeFile === 'docker-compose.opsdeck.yml') {
-            toast('Compose 文件不能使用系统保留名 docker-compose.opsdeck.yml', 'error');
-            return false;
-          }
-          if (composeExtra.length > 255) { toast('额外参数最多 255 个字符', 'error'); return false; }
-
-          const fileNames = allFileNames;
-          if (!fileNames.length) {
-            toast('Docker Compose 模板至少需要上传一个文件（如 docker-compose.yml）', 'error');
-            return false;
-          }
-          const detected = detectComposeFileNames(composeFile, fileNames);
-          if (detected.source === 'specified-missing') {
-            toast('指定的 Compose 文件「' + composeFile + '」不在模板文件中，请先添加该文件', 'error');
-            return false;
-          }
-          if (detected.source === 'ambiguous') {
-            toast('模板中有多个 YAML 文件，请填写 Compose 文件路径', 'error');
-            return false;
-          }
-          if (detected.source === 'missing') {
-            toast('未找到可用的 Compose 文件，请上传 docker-compose.yml 或填写 Compose 文件路径', 'error');
-            return false;
-          }
-          const mounts = collectMounts();
-          for (let i = 0; i < mounts.length; i++) {
-            const m = mounts[i];
-            const prefix = '第 ' + (i + 1) + ' 项挂载：';
-            if (!m.service) { toast(prefix + '请填写服务名', 'error'); return false; }
-            if (!m.host_path) { toast(prefix + '请填写宿主机路径', 'error'); return false; }
-            if (!m.container_path) { toast(prefix + '请填写容器路径', 'error'); return false; }
-            if (m.kind === 'file' && m.source_file && fileNames.indexOf(m.source_file) < 0) {
-              toast(prefix + '源模板文件「' + m.source_file + '」不在模板文件中', 'error');
-              return false;
-            }
-          }
-          payload.compose_action = composeAction;
-          payload.compose_project = composeProject;
-          payload.compose_file = composeFile;
-          payload.compose_extra_args = composeExtra;
-          payload.compose_mounts = mounts;
-        } else {
-          payload.compose_action = '';
-          payload.compose_project = '';
-          payload.compose_file = '';
-          payload.compose_extra_args = '';
-          payload.compose_mounts = [];
-        }
-        let saved;
+        const payload = { name: name, description: description, interpreter: interpreter, work_dir: workDir, steps: payloadSteps };
         if (isEdit) {
-          saved = await api('/deploy/templates/' + tpl.id, { method: 'PUT', body: payload });
+          await api('/scripts/' + script.id, { method: 'PUT', body: payload });
+          toast('脚本已更新');
         } else {
-          saved = await api('/deploy/templates', { method: 'POST', body: payload });
-        }
-        const templateId = saved.id;
-        const errors = [];
-        for (const fid of removedIds) {
-          try {
-            await api('/deploy/templates/' + templateId + '/files/' + fid, { method: 'DELETE' });
-          } catch (err) {
-            errors.push('删除文件失败：' + (err.message || '未知错误'));
-          }
-        }
-        for (const item of newFiles) {
-          try {
-            await uploadDeployTemplateFile(templateId, item);
-          } catch (err) {
-            errors.push('上传「' + item.path + '」失败：' + (err && err.message ? err.message : '未知错误'));
-          }
-        }
-        if (errors.length) {
-          toast('模板已保存，但部分文件操作失败：' + errors.join('；'), 'error');
-        } else {
-          toast(isEdit ? '部署模板已更新' : '部署模板已创建');
+          await api('/scripts', { method: 'POST', body: payload });
+          toast('脚本已创建');
         }
         refreshContent();
       }
     });
 
     const el = modal.el;
-    const form = el.querySelector('#deploy-template-form');
-    const typeSel = form.querySelector('[name=type]');
-    function syncType() {
-      const isCompose = typeSel.value === 'docker-compose';
-      el.querySelector('#deploy-steps-section').style.display = isCompose ? 'none' : '';
-      el.querySelector('#deploy-compose-section').style.display = isCompose ? '' : 'none';
-      if (!isCompose) {
-        setTimeout(function () {
-          Array.from(el.querySelectorAll('[data-step-command]')).forEach(autoGrowStepTextarea);
-        }, 0);
-      }
-    }
-    typeSel.addEventListener('change', syncType);
-    syncType();
+    const stepsEl = el.querySelector('#script-steps');
+    const addStepBtn = el.querySelector('#script-add-step');
+    const importInput = el.querySelector('#script-import-file');
+    const stepCountEl = el.querySelector('#script-step-count');
+    const contentLabelEl = el.querySelector('#script-content-label');
 
-    const stepsEl = el.querySelector('#deploy-steps');
     function autoGrowStepTextarea(ta) {
       if (!ta) return;
       ta.style.height = 'auto';
-      const min = 92;
-      const max = 360;
+      const single = steps.length <= 1;
+      const min = single ? 180 : 92;
+      const max = single ? 520 : 360;
       const next = Math.min(max, Math.max(min, ta.scrollHeight + 2));
       ta.style.height = next + 'px';
       ta.style.overflowY = ta.scrollHeight > max ? 'auto' : 'hidden';
-      const row = ta.closest('[data-step]');
+      const row = ta.closest('[data-script-step]');
       const lines = row && row.querySelector('[data-step-lines]');
       if (lines) lines.textContent = (ta.value ? ta.value.split('\n').length : 0) + ' 行';
     }
-    function autoGrowAllStepTextareas() {
-      Array.from(el.querySelectorAll('[data-step-command]')).forEach(autoGrowStepTextarea);
+    function autoGrowAll() {
+      Array.from(stepsEl.querySelectorAll('[data-step-content]')).forEach(autoGrowStepTextarea);
     }
-    function refreshStepTools() {
-      const rows = Array.from(stepsEl.querySelectorAll('[data-step]'));
-      rows.forEach(function (row, i) {
-        const no = row.querySelector('.deploy-step-no');
-        if (no) no.textContent = String(i + 1);
-        const up = row.querySelector('[data-move-step="up"]');
-        const down = row.querySelector('[data-move-step="down"]');
-        const remove = row.querySelector('[data-remove-step]');
-        if (up) up.disabled = i === 0;
-        if (down) down.disabled = i === rows.length - 1;
-        if (remove) {
-          remove.disabled = rows.length <= 1;
-          remove.title = rows.length <= 1 ? '至少保留一个步骤' : '删除步骤';
-        }
-      });
-      const countEl = el.querySelector('#deploy-step-count');
-      if (countEl) countEl.textContent = '共 ' + rows.length + ' 步，可用右侧按钮调整顺序';
+    function refreshStepMeta() {
+      const single = steps.length <= 1;
+      if (stepCountEl) stepCountEl.textContent = single ? '单段脚本' : '共 ' + steps.length + ' 步，按顺序执行';
+      if (contentLabelEl) contentLabelEl.textContent = single ? '脚本内容' : '脚本内容（多步骤）';
+      if (addStepBtn) addStepBtn.disabled = steps.length >= 50;
     }
-    const addStepBtn = el.querySelector('#deploy-add-step');
-    if (addStepBtn) {
-      addStepBtn.addEventListener('click', function () {
-        const count = stepsEl.querySelectorAll('[data-step]').length;
-        stepsEl.insertAdjacentHTML('beforeend', deployStepEditorHtml({}, count));
-        refreshStepTools();
-        const rowsEls = stepsEl.querySelectorAll('[data-step]');
-        const last = rowsEls[rowsEls.length - 1];
-        autoGrowStepTextarea(last && last.querySelector('[data-step-command]'));
-        const firstInput = last && last.querySelector('[data-step-name]');
-        if (firstInput) firstInput.focus();
-      });
-    }
-    if (stepsEl) {
-      stepsEl.addEventListener('click', function (e) {
-        const move = e.target.closest('[data-move-step]');
-        if (move) {
-          const row = move.closest('[data-step]');
-          if (!row) return;
-          if (move.dataset.moveStep === 'up' && row.previousElementSibling) {
-            stepsEl.insertBefore(row, row.previousElementSibling);
-          } else if (move.dataset.moveStep === 'down' && row.nextElementSibling) {
-            stepsEl.insertBefore(row.nextElementSibling, row);
-          }
-          refreshStepTools();
-          const ta = row.querySelector('[data-step-command]');
-          if (ta) autoGrowStepTextarea(ta);
-          return;
-        }
-        const remove = e.target.closest('[data-remove-step]');
-        if (!remove) return;
-        if (stepsEl.querySelectorAll('[data-step]').length <= 1) {
-          toast('至少保留一个部署步骤', 'error');
-          return;
-        }
-        const row = remove.closest('[data-step]');
-        if (row) row.remove();
-        refreshStepTools();
-      });
-      stepsEl.addEventListener('input', function (e) {
-        const ta = e.target.closest('[data-step-command]');
-        if (ta) autoGrowStepTextarea(ta);
-      });
-      refreshStepTools();
-      setTimeout(autoGrowAllStepTextareas, 0);
+    function renderSteps() {
+      stepsEl.innerHTML = steps.map(function (s, i) { return scriptStepEditorHtml(s, i, steps.length); }).join('');
+      refreshStepMeta();
+      setTimeout(autoGrowAll, 0);
     }
 
-    const filesList = el.querySelector('#deploy-files-list');
-    function renderFiles() {
-      const parts = [];
-      existingFiles.forEach(function (f) {
-        if (removedIds.has(f.id)) return;
-        parts.push(deployFileRowHtml(f, true));
-      });
-      newFiles.forEach(function (f, idx) {
-        parts.push(deployFileRowHtml({ name: f.path, size: f.file.size, newIndex: idx }, false));
-      });
-      filesList.innerHTML = parts.length ? parts.join('') : '<div class="muted deploy-files-empty">暂未上传文件</div>';
-      if (typeof refreshMountSourceOptions === 'function') refreshMountSourceOptions();
-    }
-    function currentFilesStats() {
-      let count = newFiles.length;
-      let total = newFiles.reduce(function (sum, f) { return sum + (Number(f.file.size) || 0); }, 0);
-      existingFiles.forEach(function (f) {
-        if (removedIds.has(f.id)) return;
-        count++;
-        total += Number(f.size) || 0;
-      });
-      return { count: count, total: total };
-    }
-    function currentFileNamesInModal() {
-      const names = [];
-      existingFiles.forEach(function (f) { if (!removedIds.has(f.id)) names.push(f.name); });
-      newFiles.forEach(function (f) { names.push(normalizeDeployRelPath(f.path) || f.path); });
-      return names;
-    }
-    function addIncomingFiles(incoming) {
-      const stats = currentFilesStats();
-      let count = stats.count;
-      let total = stats.total;
-      const used = new Set(currentFileNamesInModal());
-      for (const f of incoming) {
-        const rawPath = (f.webkitRelativePath && f.webkitRelativePath.length) ? f.webkitRelativePath : f.name;
-        const p = normalizeDeployRelPath(rawPath);
-        if (!p) { toast('文件路径无效：' + rawPath, 'error'); continue; }
-        if (p === 'docker-compose.opsdeck.yml') { toast('「docker-compose.opsdeck.yml」为系统保留文件名，请重命名后再添加', 'error'); continue; }
-        if (used.has(p)) { toast('文件路径重复：' + p, 'error'); continue; }
-        if (count >= maxFiles) { toast('每个模板最多上传 ' + maxFiles + ' 个文件', 'error'); break; }
-        if ((Number(f.size) || 0) > maxFileBytes) { toast('文件「' + rawPath + '」超过 10 MiB', 'error'); continue; }
-        if (total + (Number(f.size) || 0) > maxTotalBytes) { toast('模板文件总大小不能超过 20 MiB（' + rawPath + ' 未添加）', 'error'); continue; }
-        newFiles.push({ file: f, path: p });
-        used.add(p);
-        count++;
-        total += Number(f.size) || 0;
+    stepsEl.addEventListener('input', function (e) {
+      const row = e.target.closest('[data-script-step]');
+      if (!row) return;
+      const idx = Number(row.dataset.scriptStep);
+      if (!steps[idx]) return;
+      if (e.target.matches('[data-step-content]')) {
+        steps[idx].content = e.target.value;
+        autoGrowStepTextarea(e.target);
+      } else if (e.target.matches('[data-step-name]')) {
+        steps[idx].name = e.target.value;
       }
-      renderFiles();
-    }
-    const fileInput = el.querySelector('#deploy-file-input');
-    if (fileInput) {
-      fileInput.addEventListener('change', function () {
-        const incoming = Array.from(fileInput.files || []);
-        fileInput.value = '';
-        addIncomingFiles(incoming);
-      });
-    }
-    const dirInput = el.querySelector('#deploy-dir-input');
-    if (dirInput) {
-      dirInput.addEventListener('change', function () {
-        const incoming = Array.from(dirInput.files || []);
-        dirInput.value = '';
-        addIncomingFiles(incoming);
-      });
-    }
-    filesList.addEventListener('input', function (e) {
-      const inp = e.target.closest('[data-new-file-path]');
-      if (!inp) return;
-      const idx = Number(inp.dataset.newFilePath);
-      if (newFiles[idx]) newFiles[idx].path = inp.value;
     });
-    filesList.addEventListener('click', function (e) {
-      const remExisting = e.target.closest('[data-remove-existing-file]');
-      if (remExisting) {
-        removedIds.add(Number(remExisting.dataset.removeExistingFile));
-        renderFiles();
+    stepsEl.addEventListener('focusin', function (e) {
+      const row = e.target.closest('[data-script-step]');
+      if (row) importTarget = Number(row.dataset.scriptStep) || 0;
+    });
+    stepsEl.addEventListener('click', function (e) {
+      const add = e.target.closest('#script-add-step');
+      if (add) return;
+      const move = e.target.closest('[data-step-move]');
+      if (move) {
+        const row = move.closest('[data-script-step]');
+        const idx = Number(row && row.dataset.scriptStep);
+        if (!row || !steps[idx]) return;
+        const swap = move.dataset.stepMove === 'up' ? idx - 1 : idx + 1;
+        if (swap < 0 || swap >= steps.length) return;
+        const tmp = steps[idx]; steps[idx] = steps[swap]; steps[swap] = tmp;
+        renderSteps();
         return;
       }
-      const remNew = e.target.closest('[data-remove-new-file]');
-      if (remNew) {
-        newFiles.splice(Number(remNew.dataset.removeNewFile), 1);
-        renderFiles();
+      const remove = e.target.closest('[data-step-remove]');
+      if (remove) {
+        const row = remove.closest('[data-script-step]');
+        const idx = Number(row && row.dataset.scriptStep);
+        if (!row || !steps[idx]) return;
+        if (steps.length <= 1) { toast('至少保留一个步骤', 'error'); return; }
+        steps.splice(idx, 1);
+        importTarget = Math.min(importTarget, steps.length - 1);
+        renderSteps();
       }
     });
+    if (addStepBtn) {
+      addStepBtn.addEventListener('click', function () {
+        if (steps.length >= 50) { toast('脚本步骤不能超过 50 个', 'error'); return; }
+        steps.push({ name: '', content: '' });
+        renderSteps();
+        const rows = stepsEl.querySelectorAll('[data-script-step]');
+        const last = rows[rows.length - 1];
+        const ta = last && last.querySelector('[data-step-content]');
+        if (ta) ta.focus();
+      });
+    }
+    if (importInput) {
+      importInput.addEventListener('change', function () {
+        const file = importInput.files && importInput.files[0];
+        importInput.value = '';
+        if (!file) return;
+        if (file.size > 1024 * 1024) { toast('脚本文件不能超过 1 MiB', 'error'); return; }
+        const idx = Math.min(importTarget, steps.length - 1);
+        file.text().then(function (text) {
+          steps[idx].content = text;
+          if (idx === 0 && /\.py$/i.test(file.name || '')) {
+            const sel = el.querySelector('[name=interpreter]');
+            if (sel && sel.value === 'auto') sel.value = 'python3';
+          }
+          renderSteps();
+          toast('已导入「' + file.name + '」' + (steps.length > 1 ? '到步骤 ' + (idx + 1) : ''));
+        }).catch(function () { toast('读取脚本文件失败', 'error'); });
+      });
+    }
 
-    const mountsList = el.querySelector('#deploy-mounts-list');
-    function refreshMountSourceOptions() {
-      if (!mountsList) return;
-      const names = currentFileNamesInModal();
-      Array.from(mountsList.querySelectorAll('[data-mount]')).forEach(function (row) {
-        const sel = row.querySelector('[data-mount-source]');
-        if (!sel) return;
-        const prev = sel.value;
-        sel.innerHTML = '<option value="">不写入（使用宿主机已有文件）</option>' + names.map(function (n) {
-          return '<option value="' + esc(n) + '"' + (n === prev ? ' selected' : '') + '>' + esc(n) + '</option>';
-        }).join('');
-        if (prev && names.indexOf(prev) >= 0) sel.value = prev;
-      });
-    }
-    function collectMounts() {
-      return Array.from(form.querySelectorAll('#deploy-mounts-list [data-mount]')).map(function (row) {
-        const kind = row.querySelector('[data-mount-kind]').value === 'file' ? 'file' : 'dir';
-        return {
-          kind: kind,
-          service: String(row.querySelector('[data-mount-service]').value || '').trim(),
-          host_path: String(row.querySelector('[data-mount-host]').value || '').trim(),
-          container_path: String(row.querySelector('[data-mount-container]').value || '').trim(),
-          read_only: row.querySelector('[data-mount-ro]').checked,
-          source_file: kind === 'file' ? String(row.querySelector('[data-mount-source]').value || '') : ''
-        };
-      });
-    }
-    if (mountsList) {
-      mountsList.innerHTML = initialMounts.map(function (m) { return deployMountRowHtml(m, currentFileNamesInModal()); }).join('');
-      const addMountBtn = el.querySelector('#deploy-add-mount');
-      if (addMountBtn) {
-        addMountBtn.addEventListener('click', function () {
-          mountsList.insertAdjacentHTML('beforeend', deployMountRowHtml({}, currentFileNamesInModal()));
-          const rows = mountsList.querySelectorAll('[data-mount]');
-          const last = rows[rows.length - 1];
-          const svcInput = last && last.querySelector('[data-mount-service]');
-          if (svcInput) svcInput.focus();
-        });
-      }
-      mountsList.addEventListener('click', function (e) {
-        const rem = e.target.closest('[data-remove-mount]');
-        if (rem) {
-          const row = rem.closest('[data-mount]');
-          if (row) row.remove();
-        }
-      });
-      mountsList.addEventListener('change', function (e) {
-        const kindSel = e.target.closest('[data-mount-kind]');
-        if (!kindSel) return;
-        const row = kindSel.closest('[data-mount]');
-        const sourceField = row && row.querySelector('[data-mount-source-field]');
-        if (sourceField) sourceField.style.display = kindSel.value === 'file' ? '' : 'none';
-      });
-    }
-    renderFiles();
+    renderSteps();
   }
 
-  function deployPreviewHtml(tpl) {
-    const type = tpl.type === 'docker-compose' ? 'docker-compose' : 'shell';
-    const steps = tpl.steps || [];
-    const files = tpl.files || [];
-    const workDirLabel = String(tpl.work_dir || '').trim() || ('~/opsdeck-deploy/' + tpl.id + '/');
+  function scriptPreviewHtml(script) {
+    const steps = script.steps || [];
+    const workDirLabel = String(script.work_dir || '').trim() || ('~/opsdeck-scripts/' + script.id + '/');
+    const single = steps.length <= 1;
     let inner = '<div class="deploy-preview">';
-    inner += '<div class="deploy-preview-head">' + deployTypeBadge(type) +
-      (tpl.description ? '<span class="deploy-preview-desc">' + esc(tpl.description) + '</span>' : '') +
+    inner += '<div class="deploy-preview-head"><span class="tag tag-indigo">' + esc(scriptInterpreterLabel(script.interpreter)) + '</span>' +
+      (script.description ? '<span class="deploy-preview-desc">' + esc(script.description) + '</span>' : '') +
       '</div>';
-    inner += '<div class="deploy-preview-note">远程部署目录：<code>' + esc(workDirLabel) + '</code></div>';
-    if (type === 'docker-compose') {
-      const meta = composeActionMeta(tpl.compose_action);
-      const detected = detectComposeFileTpl(tpl);
-      const proj = String(tpl.compose_project || '').trim() || ('opsdeck-' + tpl.id);
-      const extra = String(tpl.compose_extra_args || '').trim();
-      const mounts = tpl.compose_mounts || [];
-      const hasOverride = mounts.length > 0;
-      const fileNames = files.map(function (f) { return f.name; });
-      inner += '<div class="deploy-preview-note">操作：<strong>' + esc(meta.label) + '</strong>（<code>' + esc(composeCommandSummary(tpl.compose_action, extra)) + '</code>）<br>' +
-        '执行命令：<code>docker compose --project-directory . -f ' + esc(detected.name || '<Compose 文件>') + (hasOverride ? ' -f docker-compose.opsdeck.yml' : '') + ' -p ' + esc(proj) + ' …</code>（在远程部署目录 <code>' + esc(workDirLabel) + '</code> 执行，无 compose 插件时自动回退 <code>docker-compose</code>）</div>';
-      if (!files.length) {
-        inner += '<div class="deploy-preview-warn">尚未上传 docker-compose.yml 等文件，无法部署</div>';
-      } else if (!detected.ok) {
-        const msg = detected.source === 'ambiguous'
-          ? '模板中有多个 YAML 文件，但未指定 Compose 文件路径，无法部署'
-          : (detected.source === 'specified-missing'
-            ? '指定的 Compose 文件「' + (tpl.compose_file || '') + '」不在模板文件中，无法部署'
-            : '未找到可用的 Compose 文件，请上传 docker-compose.yml 或填写 Compose 文件路径');
-        inner += '<div class="deploy-preview-warn">' + esc(msg) + '</div>';
-      }
-      if (mounts.length) {
-        inner += '<div class="deploy-preview-note">挂载配置（部署前自动准备目录/文件，并通过 override 注入）：<br>' +
-          mounts.map(function (m) {
-            const srcLabel = m.kind === 'file'
-              ? (m.source_file ? '写入模板文件 ' + m.source_file : '使用宿主机已有文件')
-              : '自动创建目录';
-            return '· 服务 <code>' + esc(m.service) + '</code>：<code>' + esc(m.host_path) + '</code> → <code>' + esc(m.container_path) + '</code>（' + esc(srcLabel) + (m.read_only ? ' · 只读' : '') + '）';
-          }).join('<br>') + '</div>';
-        mounts.forEach(function (m) {
-          if (m.kind === 'file' && m.source_file && fileNames.indexOf(m.source_file) < 0) {
-            inner += '<div class="deploy-preview-warn">挂载配置引用的模板文件「' + esc(m.source_file || '') + '」不在模板文件中，无法部署</div>';
-          }
-        });
-      }
-      if (files.some(function (f) { return f.name === '.env'; })) {
-        inner += '<div class="deploy-preview-note">检测到 <code>.env</code> 文件，部署时会被 Compose 自动加载。</div>';
-      }
-    } else {
-      inner += steps.map(function (s, i) {
-        return '<div class="deploy-preview-step">' +
-          '<span class="deploy-preview-no">' + (i + 1) + '</span>' +
-          '<div class="deploy-preview-main">' +
-            '<div class="deploy-preview-name">' + esc(s.name || ('步骤 ' + (i + 1))) + '</div>' +
-            '<code class="deploy-preview-cmd">' + esc(s.command || '') + '</code>' +
-          '</div>' +
-        '</div>';
-      }).join('');
-      inner += '<div class="deploy-preview-note">步骤在远程部署目录 <code>' + esc(workDirLabel) + '</code> 下按顺序执行；可使用 <code>{{dir}}</code> 与 <code>{{file:相对路径}}</code> 引用模板文件。</div>';
-    }
-    if (files.length) {
-      inner += '<div class="deploy-preview-files"><span class="muted">模板文件：</span>' +
-        files.map(function (f) { return '<span class="tag tag-plain">' + esc(f.name) + ' · ' + esc(sftpFmtSize(f.size)) + '</span>'; }).join(' ') +
-        '</div>';
-    }
+    inner += '<div class="deploy-preview-note">执行目录：<code>' + esc(workDirLabel) + '</code></div>';
+    inner += steps.map(function (s, i) {
+      const name = single ? '脚本内容' : (s.name || ('步骤 ' + (i + 1)));
+      return '<div class="deploy-preview-step">' +
+        (single ? '' : '<span class="deploy-preview-no">' + (i + 1) + '</span>') +
+        '<div class="deploy-preview-main">' +
+          '<div class="deploy-preview-name">' + esc(name) + '</div>' +
+          '<code class="deploy-preview-cmd">' + esc(s.content || '') + '</code>' +
+        '</div>' +
+      '</div>';
+    }).join('');
+    inner += '<div class="deploy-preview-note">解释器：<strong>' + esc(scriptInterpreterLabel(script.interpreter)) + '</strong>' +
+      (single ? '' : '；步骤按顺序逐台执行，某一步失败后停止该主机后续步骤') + '。</div>';
     inner += '</div>';
     return inner;
   }
 
-  function openDeployRunModal(tpl) {
-    const hosts = deployState.hosts || [];
-    const flatGroups = flattenGroups(deployState.groups || []).filter(function (g) { return g.id > 0; });
+  function openScriptRunModal(script) {
+    const hosts = scriptState.hosts || [];
+    const flatGroups = flattenGroups(scriptState.groups || []).filter(function (g) { return g.id > 0; });
     const groupOptions = flatGroups.length
       ? flatGroups.map(function (g) {
           return '<option value="' + g.id + '">' + esc(groupOptionLabel(g)) + '（' + (g.total || 0) + ' 台）</option>';
@@ -4050,7 +3621,7 @@
     const hostRows = hosts.length
       ? hosts.map(function (h) {
           return '<label class="pick-row">' +
-            '<input type="checkbox" data-deploy-host-id="' + h.id + '">' +
+            '<input type="checkbox" data-script-host-id="' + h.id + '">' +
             '<span class="dot ' + esc(h.status || 'unknown') + '"></span>' +
             '<span class="pick-name">' + esc(h.name) + '</span>' +
             '<span class="mono muted pick-ip">' + esc(h.ip) + ':' + (h.port || 22) + '</span>' +
@@ -4060,39 +3631,39 @@
       : '<div class="empty">暂无可选主机</div>';
 
     const body =
-      deployPreviewHtml(tpl) +
+      scriptPreviewHtml(script) +
       '<div class="form-grid">' +
         '<div class="field full"><label class="required">目标方式</label>' +
-          '<select class="input" id="deploy-target-type">' +
+          '<select class="input" id="script-target-type">' +
             '<option value="hosts">按主机</option>' +
             '<option value="group">按分组</option>' +
           '</select>' +
         '</div>' +
-        '<div class="field full" id="deploy-target-group" style="display:none">' +
+        '<div class="field full" id="script-target-group" style="display:none">' +
           '<label class="required">目标分组</label>' +
-          '<select class="input" id="deploy-group-select">' + groupOptions + '</select>' +
-          '<div class="hint">将部署到该分组及其全部子分组下的主机</div>' +
+          '<select class="input" id="script-group-select">' + groupOptions + '</select>' +
+          '<div class="hint">将执行到该分组及其全部子分组下的 SSH 主机</div>' +
         '</div>' +
-        '<div class="field full" id="deploy-target-hosts">' +
+        '<div class="field full" id="script-target-hosts">' +
           '<label class="required">目标主机</label>' +
-          '<div class="pick-toolbar"><span class="muted" id="deploy-selected-count">已选 0 台</span><div class="spacer"></div>' +
-            '<button type="button" class="btn ghost sm" id="deploy-select-all">全选</button>' +
-            '<button type="button" class="btn ghost sm" id="deploy-clear">清空</button>' +
+          '<div class="pick-toolbar"><span class="muted" id="script-selected-count">已选 0 台</span><div class="spacer"></div>' +
+            '<button type="button" class="btn ghost sm" id="script-select-all">全选</button>' +
+            '<button type="button" class="btn ghost sm" id="script-clear">清空</button>' +
           '</div>' +
-          '<div class="pick-list compact" id="deploy-host-list">' + hostRows + '</div>' +
+          '<div class="pick-list compact" id="script-host-list">' + hostRows + '</div>' +
         '</div>' +
       '</div>';
 
     const modal = openModal({
-      title: '一键部署 · ' + tpl.name,
+      title: '执行脚本 · ' + script.name,
       body: body,
-      okText: '开始部署',
+      okText: '开始执行',
       wide: true,
       onOk: async function () {
-        const type = el.querySelector('#deploy-target-type').value;
-        const payload = { template_id: tpl.id };
+        const type = el.querySelector('#script-target-type').value;
+        const payload = { script_id: script.id };
         if (type === 'group') {
-          const gid = Number(el.querySelector('#deploy-group-select').value);
+          const gid = Number(el.querySelector('#script-group-select').value);
           if (!gid) { toast('请选择目标分组', 'error'); return false; }
           payload.group_id = gid;
         } else {
@@ -4100,169 +3671,169 @@
           if (!ids.length) { toast('请至少选择一台目标主机', 'error'); return false; }
           payload.host_ids = ids;
         }
-        const run = await api('/deploy/runs', { method: 'POST', body: payload });
-        toast('部署任务已提交 #' + run.id);
-        deployState.detail = run;
-        try { history.replaceState(null, '', '#/deploy?run=' + run.id); } catch (e) { /* ignore */ }
-        renderDeployDetail();
-        loadDeployRuns(1);
-        if (run.status === 'running') scheduleDeployPoll(run.id);
+        const run = await api('/script-runs', { method: 'POST', body: payload });
+        toast('脚本执行已提交 #' + run.id);
+        scriptState.detail = run;
+        try { history.replaceState(null, '', '#/scripts?run=' + run.id); } catch (e) { /* ignore */ }
+        renderScriptDetail();
+        loadScriptRuns(1);
+        if (run.status === 'running') scheduleScriptPoll(run.id);
       }
     });
 
     const el = modal.el;
     const selected = new Set();
-    const typeSel = el.querySelector('#deploy-target-type');
-    const countEl = el.querySelector('#deploy-selected-count');
+    const typeSel = el.querySelector('#script-target-type');
+    const countEl = el.querySelector('#script-selected-count');
     function updateCount() {
       if (countEl) countEl.textContent = '已选 ' + selected.size + ' 台';
     }
     function syncTarget() {
       const hostsMode = typeSel.value === 'hosts';
-      el.querySelector('#deploy-target-hosts').style.display = hostsMode ? '' : 'none';
-      el.querySelector('#deploy-target-group').style.display = hostsMode ? 'none' : '';
+      el.querySelector('#script-target-hosts').style.display = hostsMode ? '' : 'none';
+      el.querySelector('#script-target-group').style.display = hostsMode ? 'none' : '';
     }
     typeSel.addEventListener('change', syncTarget);
     syncTarget();
 
-    const hostList = el.querySelector('#deploy-host-list');
+    const hostList = el.querySelector('#script-host-list');
     hostList.addEventListener('change', function (e) {
-      const cb = e.target.closest('[data-deploy-host-id]');
+      const cb = e.target.closest('[data-script-host-id]');
       if (!cb) return;
-      const id = Number(cb.dataset.deployHostId);
+      const id = Number(cb.dataset.scriptHostId);
       if (cb.checked) selected.add(id); else selected.delete(id);
       updateCount();
     });
-    const selectAll = el.querySelector('#deploy-select-all');
+    const selectAll = el.querySelector('#script-select-all');
     if (selectAll) {
       selectAll.addEventListener('click', function () {
-        hostList.querySelectorAll('[data-deploy-host-id]').forEach(function (cb) {
+        hostList.querySelectorAll('[data-script-host-id]').forEach(function (cb) {
           cb.checked = true;
-          selected.add(Number(cb.dataset.deployHostId));
+          selected.add(Number(cb.dataset.scriptHostId));
         });
         updateCount();
       });
     }
-    const clearBtn = el.querySelector('#deploy-clear');
+    const clearBtn = el.querySelector('#script-clear');
     if (clearBtn) {
       clearBtn.addEventListener('click', function () {
-        hostList.querySelectorAll('[data-deploy-host-id]').forEach(function (cb) { cb.checked = false; });
+        hostList.querySelectorAll('[data-script-host-id]').forEach(function (cb) { cb.checked = false; });
         selected.clear();
         updateCount();
       });
     }
   }
 
-  async function renderDeploy(root, params) {
-    stopDeployPoll();
+  async function renderScripts(root, params) {
+    stopScriptPoll();
     const runParam = params ? params.get('run') : '';
     const results = await Promise.all([
-      api('/deploy/templates'),
-      api('/deploy/runs?page=1&page_size=8'),
+      api('/scripts'),
+      api('/script-runs?page=1&page_size=8'),
       api('/hosts'),
       api('/groups')
     ]);
-    deployState.templates = results[0].items || [];
-    deployState.runs = results[1].items || [];
-    deployState.runTotal = results[1].total || 0;
-    deployState.runPage = 1;
-    deployState.runPageSize = 8;
-    deployState.hosts = (results[2].items || []).filter(function (h) { return (h.protocol || 'ssh') !== 'rdp'; });
-    deployState.groups = results[3].items || [];
-    deployState.detail = null;
+    scriptState.scripts = results[0].items || [];
+    scriptState.runs = results[1].items || [];
+    scriptState.runTotal = results[1].total || 0;
+    scriptState.runPage = 1;
+    scriptState.runPageSize = 8;
+    scriptState.hosts = (results[2].items || []).filter(function (h) { return (h.protocol || 'ssh') !== 'rdp'; });
+    scriptState.groups = results[3].items || [];
+    scriptState.detail = null;
 
     const writable = canWrite();
     root.innerHTML =
       '<div class="toolbar">' +
-        '<span class="muted">共 ' + deployState.templates.length + ' 个部署模板 · ' + deployState.runTotal + ' 次部署</span>' +
+        '<span class="muted">共 ' + scriptState.scripts.length + ' 个脚本 · ' + scriptState.runTotal + ' 次执行</span>' +
         '<div class="spacer"></div>' +
         (writable
-          ? '<button class="btn primary" id="btn-add-deploy-tpl">' + I.plus + '新建部署模板</button>'
+          ? '<button class="btn primary" id="btn-add-script">' + I.plus + '新建脚本</button>'
           : '<span class="readonly-hint">当前账号仅可查看</span>') +
       '</div>' +
-      '<section class="card" id="deploy-templates-card">' +
-        '<div class="card-head"><h3>部署模板</h3><span class="muted">按步骤顺序执行，选择主机或分组即可一键部署</span></div>' +
-        deployTemplatesHtml() +
+      '<section class="card" id="script-card">' +
+        '<div class="card-head"><h3>脚本库</h3><span class="muted">选择脚本并点「执行」，在主机或分组上按步骤运行</span></div>' +
+        scriptListHtml() +
       '</section>' +
-      '<section class="card" id="deploy-detail-card" style="margin-top:18px;display:none">' +
-        '<div class="card-head"><h3>部署进度</h3><span class="muted" id="deploy-detail-meta"></span></div>' +
-        '<div class="card-body" id="deploy-detail"></div>' +
+      '<section class="card" id="script-detail-card" style="margin-top:18px;display:none">' +
+        '<div class="card-head"><h3>执行详情</h3><span class="muted" id="script-detail-meta"></span></div>' +
+        '<div class="card-body" id="script-detail"></div>' +
       '</section>' +
       '<section class="card" style="margin-top:18px">' +
-        '<div class="card-head"><h3>部署记录</h3><span class="muted" id="deploy-runs-total">共 ' + deployState.runTotal + ' 次</span></div>' +
-        '<div id="deploy-history"></div>' +
+        '<div class="card-head"><h3>执行记录</h3><span class="muted" id="script-runs-total">共 ' + scriptState.runTotal + ' 次</span></div>' +
+        '<div id="script-history"></div>' +
       '</section>';
 
-    const addBtn = root.querySelector('#btn-add-deploy-tpl');
-    if (addBtn) addBtn.addEventListener('click', function () { openDeployTemplateModal(null); });
+    const addBtn = root.querySelector('#btn-add-script');
+    if (addBtn) addBtn.addEventListener('click', function () { openScriptModal(null); });
 
-    const tplCard = root.querySelector('#deploy-templates-card');
-    if (tplCard) {
-      tplCard.addEventListener('click', async function (e) {
-        const start = e.target.closest('[data-deploy-start]');
+    const scriptCard = root.querySelector('#script-card');
+    if (scriptCard) {
+      scriptCard.addEventListener('click', async function (e) {
+        const start = e.target.closest('[data-script-start]');
         if (start) {
-          const tpl = deployState.templates.find(function (t) { return t.id === Number(start.dataset.deployStart); });
-          if (tpl) openDeployRunModal(tpl);
+          const s = scriptState.scripts.find(function (x) { return x.id === Number(start.dataset.scriptStart); });
+          if (s) openScriptRunModal(s);
           return;
         }
-        const edit = e.target.closest('[data-deploy-edit]');
+        const edit = e.target.closest('[data-script-edit]');
         if (edit) {
-          const tpl = deployState.templates.find(function (t) { return t.id === Number(edit.dataset.deployEdit); });
-          if (tpl) openDeployTemplateModal(tpl);
+          const s = scriptState.scripts.find(function (x) { return x.id === Number(edit.dataset.scriptEdit); });
+          if (s) openScriptModal(s);
           return;
         }
-        const del = e.target.closest('[data-deploy-del-tpl]');
+        const del = e.target.closest('[data-script-del]');
         if (del) {
-          const tpl = deployState.templates.find(function (t) { return t.id === Number(del.dataset.deployDelTpl); });
-          if (!tpl) return;
-          const ok = await confirmDialog({ title: '删除部署模板', message: '确定删除部署模板「' + tpl.name + '」吗？已产生的部署记录会保留。' });
+          const s = scriptState.scripts.find(function (x) { return x.id === Number(del.dataset.scriptDel); });
+          if (!s) return;
+          const ok = await confirmDialog({ title: '删除脚本', message: '确定删除脚本「' + s.name + '」吗？历史执行记录会保留。' });
           if (!ok) return;
           try {
-            await api('/deploy/templates/' + tpl.id, { method: 'DELETE' });
-            toast('部署模板已删除');
+            await api('/scripts/' + s.id, { method: 'DELETE' });
+            toast('脚本已删除');
             refreshContent();
           } catch (err) { toast(err.message, 'error'); }
         }
       });
     }
 
-    const historyEl = root.querySelector('#deploy-history');
+    const historyEl = root.querySelector('#script-history');
     if (historyEl) {
       historyEl.addEventListener('click', async function (e) {
-        const view = e.target.closest('[data-deploy-view]');
+        const view = e.target.closest('[data-script-run-view]');
         if (view) {
-          showDeployRun(Number(view.dataset.deployView), true);
+          showScriptRun(Number(view.dataset.scriptRunView), true);
           return;
         }
-        const del = e.target.closest('[data-deploy-del-run]');
+        const del = e.target.closest('[data-script-run-del]');
         if (del) {
-          const id = Number(del.dataset.deployDelRun);
-          const ok = await confirmDialog({ title: '删除部署记录', message: '确定删除部署记录 #' + id + ' 吗？删除后不可恢复。' });
+          const id = Number(del.dataset.scriptRunDel);
+          const ok = await confirmDialog({ title: '删除执行记录', message: '确定删除执行记录 #' + id + ' 吗？删除后不可恢复。' });
           if (!ok) return;
           try {
-            await api('/deploy/runs/' + id, { method: 'DELETE' });
-            toast('部署记录已删除');
-            if (deployState.detail && deployState.detail.id === id) {
-              deployState.detail = null;
-              renderDeployDetail();
-              try { history.replaceState(null, '', '#/deploy'); } catch (err) { /* ignore */ }
+            await api('/script-runs/' + id, { method: 'DELETE' });
+            toast('执行记录已删除');
+            if (scriptState.detail && scriptState.detail.id === id) {
+              scriptState.detail = null;
+              renderScriptDetail();
+              try { history.replaceState(null, '', '#/scripts'); } catch (err) { /* ignore */ }
             }
-            loadDeployRuns(deployState.runPage || 1);
+            loadScriptRuns(scriptState.runPage || 1);
           } catch (err) { toast(err.message, 'error'); }
           return;
         }
-        if (e.target.closest('[data-deploy-prev]')) {
-          if ((deployState.runPage || 1) > 1) loadDeployRuns(deployState.runPage - 1);
+        if (e.target.closest('[data-script-prev]')) {
+          if ((scriptState.runPage || 1) > 1) loadScriptRuns(scriptState.runPage - 1);
           return;
         }
-        if (e.target.closest('[data-deploy-next]')) {
-          loadDeployRuns((deployState.runPage || 1) + 1);
+        if (e.target.closest('[data-script-next]')) {
+          loadScriptRuns((scriptState.runPage || 1) + 1);
         }
       });
     }
 
-    renderDeployHistory();
-    if (runParam && Number(runParam) > 0) await showDeployRun(Number(runParam), false);
+    renderScriptHistory();
+    if (runParam && Number(runParam) > 0) await showScriptRun(Number(runParam), false);
   }
 
   /* ============================== 页面：操作记录 ============================== */
@@ -7363,7 +6934,8 @@
     jumproutes: { title: '跳板路由', sub: '按主机、分组或网段为 SSH 连接配置跳板机路由', nav: 'jumproutes', render: renderJumpRoutes },
     terminal: { title: 'Web 终端', sub: '通过浏览器直接连接主机 SSH 交互终端', nav: 'terminal', render: renderTerminal, writeOnly: true },
     rdp: { title: 'RDP 远程桌面', sub: '在浏览器中远程连接 Windows 主机桌面', nav: 'rdp', render: renderRdp, writeOnly: true },
-    deploy: { title: '一键部署', sub: '通过可复用模板在主机上按步骤一键执行部署', nav: 'deploy', render: renderDeploy },
+    scripts: { title: '脚本执行', sub: '维护可复用脚本，选择主机或分组一键执行并查看结果', nav: 'scripts', render: renderScripts },
+    deploy: { title: '脚本执行', sub: '维护可复用脚本，选择主机或分组一键执行并查看结果', nav: 'scripts', render: renderScripts },
     exec: { title: '批量执行', sub: '选择多台主机并发执行 Shell 命令', nav: 'exec', render: renderExec },
     cron: { title: '定时任务', sub: '按 Cron 表达式周期性执行命令', nav: 'cron', render: renderCron },
     plugins: { title: '插件中心', sub: '安装、升级、启停与卸载插件；插件功能入口按插件名显示在左侧独立目录', nav: 'plugins', render: renderPlugins },

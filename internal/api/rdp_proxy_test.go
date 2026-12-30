@@ -48,7 +48,7 @@ func newRDPTestEnv(t *testing.T) *rdpTestEnv {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&model.User{}, &model.UserGroup{}, &model.UserGroupMember{}, &model.AssetAccount{}, &model.Host{}, &model.HostGroup{}, &model.JumpRoute{}, &model.Execution{}, &model.CronTask{}, &model.DeployTemplate{}, &model.DeployTemplateFile{}, &model.DeployRun{}, &model.AuditLog{}, &model.SystemSetting{}, &model.TerminalSession{}, &model.RdpVideoChunk{}, &model.Plugin{}, &model.PluginRun{}); err != nil {
+	if err := db.AutoMigrate(&model.User{}, &model.UserGroup{}, &model.UserGroupMember{}, &model.AssetAccount{}, &model.Host{}, &model.HostGroup{}, &model.JumpRoute{}, &model.Execution{}, &model.CronTask{}, &model.Script{}, &model.ScriptRun{}, &model.AuditLog{}, &model.SystemSetting{}, &model.TerminalSession{}, &model.RdpVideoChunk{}, &model.Plugin{}, &model.PluginRun{}); err != nil {
 		t.Fatal(err)
 	}
 	sum := sha256.Sum256([]byte("rdp-test-secret"))

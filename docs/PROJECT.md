@@ -11,7 +11,7 @@ OpsDeck 是一个单二进制、开箱即用的轻量运维平台，面向中小
 - 资产账号管理（可复用的主机登录账号与凭据）
 - SSH Web 终端、多会话标签页与终端操作记录
 - 浏览器内 RDP 远程 Windows 桌面（内置 IronRDP WASM 客户端）
-- 一键部署（Shell 多步骤模板、Docker Compose 模板与挂载管理）
+- 脚本执行（可复用脚本、单段 / 多步骤、解释器自动识别）
 - 批量 SSH 执行、定时任务
 - SSH 跳板路由（类 ProxyJump，按主机 / 分组 / 网段匹配）
 - 主机在线监测、工作台、审计日志、多角色用户管理、系统设置、插件中心（按需安装扩展插件）
@@ -33,12 +33,12 @@ OpsDeck 是一个单二进制、开箱即用的轻量运维平台，面向中小
 | Web 终端 | 基于 xterm.js + WebSocket + SSH PTY；左侧主机目录树（仅 SSH 主机，按分组层级、可折叠 / 搜索 / 刷新），点击主机直接连接，支持多主机标签页同时会话；窗口大小同步；终端页内置 SFTP 文件传输（目录浏览、上传多选、下载，单文件上限 1 GiB） |
 | 操作记录 | 记录 Web 终端与 RDP 远程桌面会话。Web 终端记录主机、登录用户、平台操作人、起止时间、逐行命令与完整终端输出（含 ANSI 流），支持 xterm 只读回放，单会话输出最多 1 MiB；RDP 记录主机、Windows 用户、平台操作人、起止时间、时长、分辨率、断开原因与浏览器内录制的桌面画面（分片存储，支持视频回放，单会话录像上限 512 MiB）；支持按协议筛选、搜索、详情查看与删除；保存期限可配置并自动清理（含录像分片） |
 | RDP 远程桌面 | 浏览器内原生 RDP（内嵌 IronRDP WASM，约 4.9 MiB）；左侧 RDP 主机目录树（仅 RDP 主机，分组层级、折叠 / 搜索 / 刷新）；点击主机自动连接；支持断开 / 重连、分辨率选择（1024×768 至 3840×2160，连接中切换失败自动重连生效）、画布等比自适应窗口、键盘 / 鼠标 / 滚轮输入；支持基于 RDP 剪贴板的文件传输（Ctrl+V 上传、Ctrl+C 下载）；支持本地 ↔ 远程 Windows 双向文本剪贴板同步；通过后端 RDCleanPath WebSocket 代理转发到目标 3389 |
-| 一键部署 | 模板类型：`shell`（多步骤命令、`{{dir}}` / `{{file:相对路径}}` 占位符）与 `docker-compose`（Compose 操作、项目名、主 Compose 文件、额外参数、挂载目录 / 文件、自动生成 override 文件）；支持模板文件 / 目录上传；可设置远程部署目录；按主机或分组部署，主机并发、单机步骤顺序执行；实时轮询查看每台主机每步输出、退出码与耗时 |
+| 脚本执行 | 维护可复用脚本：只有 1 个步骤时为单段脚本，多个步骤按顺序逐步执行；解释器支持自动识别（首行 shebang，缺省 bash）、Bash、sh、Python 3；可设置执行目录（默认 `~/opsdeck-scripts/<脚本ID>/`），支持从本地文件导入脚本内容；按主机或分组一键执行，主机并发（最多 16 台）、单机步骤顺序执行且失败即停止；实时轮询查看每台主机每个步骤的执行状态、输出、退出码与耗时；保留脚本与执行记录 |
 | 批量执行 | 按主机或分组筛选并勾选目标，最多 16 并发执行 Shell 命令；单条命令超时 60 秒；记录每台主机输出、退出码、耗时，支持执行历史与详情查看 |
 | 定时任务 | 标准 5 段 Cron（分 时 日 月 周，使用服务器本地时区）；目标支持分组或主机；支持启用 / 停用、立即执行、查看上次运行状态 |
 | 主机监测 | 后台每 30 秒 TCP 探测主机端口（SSH 默认 22，命中跳板路由时经跳板探测；RDP 默认 3389 直接探测），维护在线 / 离线 / 未知状态与最近在线时间 |
 | 工作台 | 主机总数 / 在线率 / 今日执行 / 定时任务统计，分组在线情况，最近执行与最近审计 |
-| 审计日志 | 记录登录成功 / 失败、主机与分组变更、跳板路由、批量执行、定时任务、部署模板与部署操作、SFTP 上传 / 下载、RDP 代理连接 / 超时、删除操作记录、系统设置修改、用户变更等；支持筛选、分页 |
+| 审计日志 | 记录登录成功 / 失败、主机与分组变更、跳板路由、批量执行、定时任务、脚本与脚本执行、SFTP 上传 / 下载、RDP 代理连接 / 超时、删除操作记录、系统设置修改、用户变更等；支持筛选、分页 |
 | 插件中心 | 只负责插件安装、升级、启停与卸载：支持 `.zip`（根目录 `plugin.json` + 可选脚本 / `ui` 管理页面）或仅远程动作的 `.json`；插件启用后在左侧按插件名生成独立目录和功能入口（插件中心归入「系统」目录），声明 `ui.entry` 的插件加载自带单文件 HTML 管理页面，其余插件由平台自动生成通用动作页；`remote` 类型在所选 SSH 主机执行命令（支持跳板路由、参数 Shell 转义、RDP 主机不可选），`local` 类型在平台服务器执行插件包内脚本 / 二进制（仅管理员）；示例插件见 `examples/plugins/` |
 | 系统设置 | 仅管理员：操作记录保存时间（0-3650 天，0 = 永久保留；保存时清理 + 每小时自动清理）、会话无操作超时时间（0-1440 分钟，0 = 不限制；对 Web 终端与 RDP 桌面生效，已连接会话数秒内生效）；支持手动立即清理过期记录 |
 | 用户与角色 | 内部保留 admin / operator / viewer 标识；用户管理界面不再展示或选择角色，新建用户默认 operator；JWT 登录（24 小时有效）；支持修改密码、管理员用户管理 |
@@ -94,7 +94,7 @@ flowchart LR
 2. 按主机 / 分组继承链 / CIDR 最长前缀匹配跳板机；
 3. 递归解析跳板机自身路由（最多 5 级，检测循环）；
 4. 通过每一级跳板机 SSH 打开 `direct-tcpip` 通道，最终连接到目标主机 SSH 端口；
-5. 测试连接、批量执行、定时任务、Web 终端、SFTP、一键部署、主机监测统一复用 `HostDialer`，绑定账号的主机与跳板机均自动使用账号凭据。
+5. 测试连接、批量执行、定时任务、Web 终端、SFTP、脚本执行、主机监测统一复用 `HostDialer`，绑定账号的主机与跳板机均自动使用账号凭据。
 
 #### Web 终端与操作记录
 
@@ -118,13 +118,14 @@ flowchart LR
 8. 文本剪贴板同步：WASM 的 `remoteClipboardChangedCallback` 回调远程复制的文本，前端优先通过 `navigator.clipboard.writeText` 写回本机（不再等待本机剪贴板读取）；写回失败会保留待同步内容，在页面重新聚焦 / 可见时重试；剪贴板读写带超时保护，避免未完成的 Promise 卡住后续同步；前端在 RDP 连接期间每 500ms 用 `navigator.clipboard.readText` 轮询本机剪贴板，变化时调用 `session.onClipboardPaste(ClipboardData)` 推送到远程；`forceClipboardUpdateCallback` 在通道就绪时发送当前本机文本；写回远程的文本会记入 `lastLocal` 避免回环；仅支持纯文本，浏览器需处于 HTTPS / localhost 安全上下文并允许剪贴板权限；浏览器要求页面有焦点时才能写剪贴板，复制后若已切走窗口，回到 OpsDeck 页面会自动补写；
 9. 通过 CLIPRDR 扩展实现文件传输：上传 = `initiate_file_copy` 写入远程剪贴板后由 Windows 粘贴时按需回传文件内容；下载 = 远程 Ctrl+C 后回调文件列表，前端请求文件大小 / 内容并触发浏览器下载。
 
-#### 一键部署
+#### 脚本执行
 
-1. 模板保存步骤、Compose 配置、挂载配置及模板文件（存 SQLite）；
-2. 触发部署时解析目标主机（排除 RDP 主机），主机之间并发（最多 16），单台主机内步骤顺序执行；
-3. 每台主机经 `HostDialer` 建立 SSH + SFTP，上传模板文件到远程部署目录；
-4. Compose 模板按挂载配置创建宿主机目录 / 写入文件挂载源文件，并生成 `docker-compose.opsdeck.yml` override；
-5. 执行 shell 步骤或 compose 命令，记录每步输出、退出码、耗时与状态。
+1. 脚本保存名称、说明、解释器、执行目录与步骤（`steps` JSON）；
+2. 触发执行时解析目标主机（排除 RDP 主机），主机之间并发（最多 16 台），单台主机内步骤顺序执行；
+3. 每台主机经 `HostDialer` 建立 SSH + SFTP，把每个步骤写入远程执行目录（`opsdeck-run-<执行ID>-step-<N>.sh/.py`）；
+4. 解释器为 auto 时首行有 shebang 则给脚本加执行权限后直接执行，否则用 `bash`；也可显式选择 `bash` / `sh` / `python3`；
+5. 记录每步输出、退出码、耗时与状态；某一步失败后跳过该主机后续步骤。
+
 
 ## 4. 目录结构
 
@@ -149,7 +150,7 @@ flowchart LR
 │   │   ├── groups.go            # 分组新增 / 删除 / 迁移
 │   │   ├── jump_routes.go       # 跳板路由 CRUD 与校验
 │   │   ├── exec.go              # 批量执行与执行记录
-│   │   ├── deploy.go            # 部署模板、模板文件、部署运行接口
+│   │   ├── scripts.go           # 脚本与脚本执行记录接口
 │   │   ├── cron.go              # 定时任务接口
 │   │   ├── terminal.go          # WebSocket ↔ SSH PTY 桥接、空闲超时监控
 │   │   ├── terminal_sessions.go # 操作记录列表 / 详情 / 删除
@@ -173,7 +174,7 @@ flowchart LR
 │       ├── ssh.go               # SSH 认证、HostDialer 与跳板路由解析
 │       ├── account.go           # 资产账号凭据解析与主机账号信息填充
 │       ├── exec.go              # 并发批量执行
-│       ├── deploy.go            # 部署执行、Compose 配置 / 挂载 / override 生成
+│       ├── scripts.go           # 脚本执行（步骤执行、解释器识别、shebang）
 │       ├── sftp.go              # SFTP 会话与文件操作
 │       ├── terminal_record.go   # 终端记录器、命令解析、残留会话清理
 │       ├── scheduler.go         # Cron 调度与任务执行
@@ -204,9 +205,8 @@ flowchart LR
 | `jump_routes` (`JumpRoute`) | `id`, `name`, `target_type`(host/group/cidr), `target_value`, `jump_host_id`, `enabled`, `remark` | SSH 跳板路由 |
 | `executions` (`Execution`) | `id`, `command`, `host_ids`, `status`, `success_count`, `total`, `operator`, `source`, `results_json`, 时间 | 批量执行 / 定时任务执行记录 |
 | `cron_tasks` (`CronTask`) | `id`, `name`, `cron_expr`, `command`, `target_type`, `target_value`, `enabled`, `last_run_at`, `last_status`, `operator` | 定时任务 |
-| `deploy_templates` (`DeployTemplate`) | `id`, `name`, `description`, `type`(shell/docker-compose), `work_dir`, `steps_json`, `compose_action`, `compose_project`, `compose_file`, `compose_extra_args`, `compose_mounts_json` | 部署模板 |
-| `deploy_template_files` (`DeployTemplateFile`) | `id`, `template_id`, `name`, `path`, `size`, `content` | 模板文件内容（存 SQLite） |
-| `deploy_runs` (`DeployRun`) | `id`, `template_id`, `template_name`, `status`, `operator`, `host_results_json`, `host_ids`, `total`, `success_count`, 时间 | 部署运行记录 |
+| `scripts` (`Script`) | `id`, `name`, `description`, `interpreter`, `work_dir`, `steps`, `operator`, `created_at`, `updated_at` | 可复用脚本；`steps` 为 `[{name, content}]` 的 JSON |
+| `script_runs` (`ScriptRun`) | `id`, `script_id`, `script_name`, `status`, `operator`, `results`, `host_ids`, `total`, `success_count`, `fail_count`, 时间 | 脚本执行记录；`results` 为每台主机的步骤结果 JSON |
 | `terminal_sessions` (`TerminalSession`) | `id`, `protocol`(ssh/rdp), `host_id`, `host_name`, `ip`, `host_user`, `operator`, `status`(running/closed), `command_count`, `commands_json`, `output_data`, `truncated`, `started_at`, `ended_at`, `resolution`, `video_mime`, `video_size`, `video_truncated`, `disconnect_reason`, `session_ref` | Web 终端与 RDP 操作记录 |
 | `rdp_video_chunks` (`RdpVideoChunk`) | `id`, `session_id`, `seq`, `size`, `data`(BLOB), `created_at` | RDP 会话录像分片，按 `seq` 顺序拼接回放 |
 | `system_settings` (`SystemSetting`) | `key`(PK), `value`, `updated_at` | 系统设置键值：`operation_record_retention_days`、`session_idle_timeout_minutes` |
@@ -272,12 +272,10 @@ flowchart LR
 | POST | `/api/exec` | operator+ | 提交批量执行 `{command, host_ids}` |
 | GET | `/api/executions` | 登录 | 执行历史（分页 / 状态 / 搜索） |
 | GET/DELETE | `/api/executions/:id` | 登录 / operator+ | 执行详情 / 删除记录 |
-| GET/POST | `/api/deploy/templates` | 登录 / operator+ | 部署模板列表 / 新建 |
-| PUT/DELETE | `/api/deploy/templates/:id` | operator+ | 编辑 / 删除模板（同步清理模板文件） |
-| POST | `/api/deploy/templates/:id/files` | operator+ | 上传模板文件（multipart `file`, 可选 `path`） |
-| DELETE | `/api/deploy/templates/:id/files/:fileId` | operator+ | 删除模板文件 |
-| GET/POST | `/api/deploy/runs` | 登录 / operator+ | 部署记录 / 发起部署（`{template_id, host_ids?}` 或 `{template_id, group_id?}`） |
-| GET/DELETE | `/api/deploy/runs/:id` | 登录 / operator+ | 部署详情 / 删除部署记录 |
+| GET/POST | `/api/scripts` | 登录 / operator+ | 脚本列表 / 新建（`{name, description, interpreter?, work_dir?, steps:[{name, content}]}`；`interpreter` 为 `auto` / `bash` / `sh` / `python3`） |
+| PUT/DELETE | `/api/scripts/:id` | operator+ | 编辑 / 删除脚本 |
+| GET/POST | `/api/script-runs` | 登录 / operator+ | 执行记录 / 发起执行（`{script_id, host_ids?}` 或 `{script_id, group_id?}`） |
+| GET/DELETE | `/api/script-runs/:id` | 登录 / operator+ | 执行详情（含每台主机每步进度与输出）/ 删除执行记录 |
 | GET/POST | `/api/cron` | 登录 / operator+ | 定时任务列表 / 新建 |
 | PUT/DELETE | `/api/cron/:id` | operator+ | 更新 / 删除 |
 | POST | `/api/cron/:id/run` | operator+ | 立即执行 |
@@ -356,15 +354,16 @@ flowchart LR
 - 分辨率选择：`1024×768` 至 `3840×2160` 共 11 档并记住上次选择；连接前决定初始 `DesktopSize`，连接中优先 `session.resize`，1.2 秒内未生效自动断开并以新分辨率重连；重连后被服务端限制为较低分辨率时提示实际分辨率；
 - 文本剪贴板同步基于 CLIPRDR 的文本格式：远程复制由 `remoteClipboardChangedCallback` 取回并**优先**写入本机剪贴板；写回失败会保留 `pendingRemote`，在窗口重新聚焦 / 标签页恢复时立即重试，读写 Promise 有超时保护；本机复制由前端每 500ms 轮询（`rdpClipState`）并在窗口聚焦 / 标签页恢复时立即检查，调用 `session.onClipboardPaste` 推送 `text/plain`；需在 HTTPS 或 localhost 下访问且浏览器允许剪贴板权限，否则会 toast 提示并跳过同步；Chrome 要求当前页面有焦点才能写剪贴板，因此复制后请稍候或回到 OpsDeck 页面让内容补写到本机剪贴板；
 - 文件传输依赖 CLIPRDR 通道（`files_available_callback`、`file_contents_request_callback`、`file_contents_response_callback` 及 `initiate_file_copy` / `request_file_contents` / `submit_file_contents` 扩展）；不支持文件夹下载，大文件占用浏览器内存；
-- RDP 主机不进入 Web 终端目录，也不参与 SSH 批量执行 / 定时任务 / 一键部署目标；监测使用直接 TCP 3389 探测。
+- RDP 主机不进入 Web 终端目录，也不参与 SSH 批量执行 / 定时任务 / 脚本执行目标；监测使用直接 TCP 3389 探测。
 
-### 7.6 一键部署与 Compose
+### 7.6 脚本执行
 
-- Shell 模板：步骤顺序执行，失败即停止该主机后续步骤；`{{dir}}` 替换为远程部署目录，`{{file:相对路径}}` 替换为上传后的文件路径；
-- Compose 模板：操作支持 `up -d`、`up -d --build`、`pull && up -d`、`up -d --force-recreate`、`restart`、`down`；
-- 项目名默认 `opsdeck-<模板ID>`；支持指定主 Compose 文件相对路径与额外参数（规范化空白）；
-- 挂载配置支持目录（部署前 `mkdir -p`）与文件（可选模板源文件写入宿主机目标路径）；通过自动生成的保留文件 `docker-compose.opsdeck.yml` 作为 `-f` override 注入；
-- 自动探测 `docker compose`（v2），不可用时回退 `docker-compose`（v1）。
+- 一个脚本由 1~50 个步骤组成（`steps`），只有 1 个步骤即「单段脚本」；步骤顺序执行，失败即停止该主机后续步骤；
+- 解释器 `auto` 时按步骤首行 shebang 识别（有 shebang 时文件 chmod 700 后直接执行），无 shebang 默认 `bash`；也可显式指定 `bash` / `sh` / `python3`；
+- 执行目录默认 `~/opsdeck-scripts/<脚本ID>/`，支持绝对路径、`~/...` 或相对用户主目录的路径；
+- 每台主机经 SFTP 把每个步骤写入 `opsdeck-run-<执行ID>-step-<N>.sh/.py`，再依次执行；主机并发 16，单步骤超时 10 分钟，输出超过 50000 字符截断；
+- 旧版「一键部署」模板启动时迁移：无模板文件、无占位符的 Shell 模板转为脚本；Docker Compose / 带模板文件 / 使用 `{{dir}}` `{{file:...}}` 占位符的模板无法等价转换，保留在旧表不再使用。
+
 
 ### 7.7 插件中心
 
@@ -393,7 +392,7 @@ flowchart LR
 | --- | --- | --- | --- |
 | 查看工作台 / 主机 / 执行与部署记录 / 定时任务 / 操作记录 / 审计日志 | ✅ | ✅ | ✅ |
 | 新增 / 编辑 / 删除主机、分组、跳板路由、测试连接 | ✅ | ✅ | — |
-| 一键部署与模板管理、批量执行、Web 终端 / SFTP、RDP 远程桌面、删除记录、管理定时任务、运行远程插件 | ✅ | ✅ | — |
+| 脚本执行与脚本管理、批量执行、Web 终端 / SFTP、RDP 远程桌面、删除记录、管理定时任务、运行远程插件 | ✅ | ✅ | — |
 | 插件安装 / 启停 / 卸载、运行本地脚本插件 | ✅ | — | — |
 | 用户管理、系统设置 | ✅ | — | — |
 
@@ -417,7 +416,7 @@ make test    # go test ./...
 - 默认监听 `:8080`，数据库 `data/ops.db`，首次启动创建 `admin / admin123`；
 - 修改 `web/` 下的前端文件后需要重新 `go build` 才会嵌入新资源；
 - 后端依赖关系：`api` 依赖 `service` / `model` / `security` / `config` / `middleware` / `auth`；`service` 不依赖 `api`；
-- 测试覆盖：AES 加解密、Compose 配置与挂载生成、SSH 跳板路由、终端记录器、操作记录清理、系统设置、RDCleanPath DER 与 RDP 代理端到端（模拟 RDP 服务器）、会话无操作超时（终端 WebSocket / RDP 代理）、RDP 操作记录生命周期与权限、设置 API 等。
+- 测试覆盖：AES 加解密、脚本执行与解释器识别、SSH 跳板路由、终端记录器、操作记录清理、系统设置、RDCleanPath DER 与 RDP 代理端到端（模拟 RDP 服务器）、会话无操作超时（终端 WebSocket / RDP 代理）、RDP 操作记录生命周期与权限、设置 API 等。
 
 ## 10. 已知限制与安全建议
 

@@ -1,10 +1,12 @@
 package database
 
 import (
+	"encoding/json"
 	"fmt"
 	"log"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/glebarez/sqlite"
 	"golang.org/x/crypto/bcrypt"
@@ -28,7 +30,7 @@ func Init(cfg *config.Config) (*gorm.DB, error) {
 		sqlDB.SetMaxOpenConns(1)
 	}
 
-	if err := db.AutoMigrate(&model.User{}, &model.UserGroup{}, &model.UserGroupMember{}, &model.AssetAccount{}, &model.Host{}, &model.HostGroup{}, &model.JumpRoute{}, &model.Execution{}, &model.CronTask{}, &model.DeployTemplate{}, &model.DeployTemplateFile{}, &model.DeployRun{}, &model.TerminalSession{}, &model.RdpVideoChunk{}, &model.SystemSetting{}, &model.Plugin{}, &model.PluginRun{}, &model.AuditLog{}); err != nil {
+	if err := db.AutoMigrate(&model.User{}, &model.UserGroup{}, &model.UserGroupMember{}, &model.AssetAccount{}, &model.Host{}, &model.HostGroup{}, &model.JumpRoute{}, &model.Execution{}, &model.CronTask{}, &model.Script{}, &model.ScriptRun{}, &model.TerminalSession{}, &model.RdpVideoChunk{}, &model.SystemSetting{}, &model.Plugin{}, &model.PluginRun{}, &model.AuditLog{}); err != nil {
 		return nil, err
 	}
 	if err := normalizeHostProtocols(db); err != nil {
@@ -43,11 +45,109 @@ func Init(cfg *config.Config) (*gorm.DB, error) {
 	if err := migrateLegacyJumpHosts(db); err != nil {
 		return nil, err
 	}
+	if err := migrateLegacyDeployTemplates(db); err != nil {
+		return nil, err
+	}
 
 	if err := seedAdmin(cfg, db); err != nil {
 		return nil, err
 	}
 	return db, nil
+}
+
+// migrateLegacyDeployTemplates 把旧版「一键部署」的 Shell 模板迁移为脚本执行。
+// 旧 Shell 模板的多步骤原样保留；旧 Docker Compose 模板、带模板文件的模板以及
+// 引用了 {{dir}} / {{file:...}} 占位符的模板无法等价转换，保留在旧表不再使用。
+// 迁移只在旧表存在时执行，成功后旧表保持原样，避免反复迁移。
+func migrateLegacyDeployTemplates(db *gorm.DB) error {
+	if !db.Migrator().HasTable("deploy_templates") {
+		return nil
+	}
+	type legacyStep struct {
+		Name    string `json:"name"`
+		Command string `json:"command"`
+	}
+	type legacyRow struct {
+		ID          uint
+		Name        string
+		Description string
+		Type        string
+		WorkDir     string
+		Steps       string
+		Operator    string
+		CreatedAt   time.Time
+		UpdatedAt   time.Time
+	}
+	var rows []legacyRow
+	if err := db.Raw("SELECT id, name, description, type, work_dir, steps, operator, created_at, updated_at FROM deploy_templates ORDER BY id").Scan(&rows).Error; err != nil {
+		return err
+	}
+	for _, row := range rows {
+		tplType := strings.TrimSpace(row.Type)
+		if tplType != "" && tplType != "shell" {
+			log.Printf("旧版一键部署模板「%s」类型为 %s，无法等价转为脚本，已保留在旧表", row.Name, tplType)
+			continue
+		}
+		if db.Migrator().HasTable("deploy_template_files") {
+			var fileCount int64
+			if err := db.Table("deploy_template_files").Where("template_id = ?", row.ID).Count(&fileCount).Error; err != nil {
+				return err
+			}
+			if fileCount > 0 {
+				log.Printf("旧版一键部署模板「%s」附带 %d 个模板文件，无法等价转为脚本，已保留在旧表", row.Name, fileCount)
+				continue
+			}
+		}
+		var legacy []legacyStep
+		if err := json.Unmarshal([]byte(row.Steps), &legacy); err != nil || len(legacy) == 0 {
+			continue
+		}
+		hasPlaceholder := false
+		for _, st := range legacy {
+			if strings.Contains(st.Command, "{{dir}}") || strings.Contains(st.Command, "{{file:") {
+				hasPlaceholder = true
+				break
+			}
+		}
+		if hasPlaceholder {
+			log.Printf("旧版一键部署模板「%s」的步骤使用了 {{dir}} / {{file:...}} 占位符，无法等价转为脚本，已保留在旧表", row.Name)
+			continue
+		}
+		steps := make([]model.ScriptStep, 0, len(legacy))
+		for i, st := range legacy {
+			name := strings.TrimSpace(st.Name)
+			if name == "" {
+				name = fmt.Sprintf("步骤 %d", i+1)
+			}
+			steps = append(steps, model.ScriptStep{Name: name, Content: st.Command})
+		}
+		raw, err := json.Marshal(steps)
+		if err != nil {
+			return err
+		}
+		var exists int64
+		if err := db.Model(&model.Script{}).Where("name = ?", row.Name).Count(&exists).Error; err != nil {
+			return err
+		}
+		if exists > 0 {
+			continue
+		}
+		script := model.Script{
+			Name:        row.Name,
+			Description: row.Description,
+			Interpreter: model.ScriptInterpreterAuto,
+			WorkDir:     row.WorkDir,
+			StepsJSON:   string(raw),
+			Operator:    row.Operator,
+			CreatedAt:   row.CreatedAt,
+			UpdatedAt:   row.UpdatedAt,
+		}
+		if err := db.Create(&script).Error; err != nil {
+			return err
+		}
+		log.Printf("已将旧版一键部署模板「%s」迁移为脚本执行", row.Name)
+	}
+	return nil
 }
 
 // normalizeHostProtocols 为旧数据补齐连接协议（默认 ssh）。
